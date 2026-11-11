@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Training data and model files (kept in C:\Users\Suchit\autopilot, not in git)
+data/
+models/
+runs/
+*.pt
+*.pth
+*.onnx
+*.npz
+*.h5
+
+# Packaging output
+build/
+dist/
+*.spec
+installer/output/
+
+# Editors and OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+~$*
