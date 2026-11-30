@@ -390,61 +390,81 @@ STYLES = {
 }
 
 
+_SHAPES = {}
+# Face numbers of an outline with k points per corner: the rear corners, the rear, the flanks
+_FACES = {3: dict(corners=[0, 1, 3, 4], rear=2, flanks={5: 1, 11: -1}),
+          2: dict(corners=[0, 2], rear=1, flanks={3: 1, 7: -1})}
+FAR = 32.0          # beyond this, cars are small: fewer corner points, no small details
+
+
+def _shapes(kind, k):
+    """The outlines of a body style, made once (k points per rounded corner)."""
+    key = (kind, k)
+    if key not in _SHAPES:
+        st = STYLES[kind]
+        w, rear, front = st["w"], st["rear"], st["front"]
+        cz0, cz1, tz0, tz1, _, ctw = st["cab"]
+        _SHAPES[key] = dict(lower=outline(rear, front, w, 0.38, 0.5, k),
+                            upper=outline(rear - 0.08, front - 0.12, w - 0.07, 0.42, 0.55, k),
+                            skirt=outline(rear - 0.05, front - 0.05, w - 0.06, 0.38, 0.5, k),
+                            cab_bottom=outline(-cz0, cz1, w - 0.1, 0.3, 0.3, k),
+                            cab_top=outline(-tz0, tz1, ctw, 0.22, 0.22, k))
+    return _SHAPES[key]
+
+
 def _draw_car(surf, cam, d, lat, yaw, colour, weather, brake=False, kind=0, roll=0.0, lights=0.0, roof=None):
     st = STYLES[kind]
     y0, ym, y1 = st["body"]
-    w, rear, front = st["w"], st["rear"], st["front"]
+    w, rear = st["w"], st["rear"]
+    near = d < FAR
+    k = 3 if near else 2
+    sh, faces = _shapes(kind, k), _FACES[k]
+    lower, upper = sh["lower"], sh["upper"]
     _shadow(surf, cam, d, lat, yaw, 2.2, 1.0, 120, height=y1)
 
-    # Tyres showing below the body, seen from behind
-    for dz in (-1.35, 1.35):
-        for s in (-1, 1):
-            _hull(surf, cam, d + dz, lat + s * (w - 0.17) + dz * yaw, yaw, -0.32, 0.32, 0.14, 0.0, y0 + 0.12,
-                     {"rear": np.array([24, 24, 26.0])}, weather)
-
-    lower = outline(rear, front, w, 0.38, 0.5)
-    upper = outline(rear - 0.08, front - 0.12, w - 0.07, 0.42, 0.55)
-    skirt = outline(rear - 0.05, front - 0.05, w - 0.06, 0.38, 0.5)
-    solid(surf, cam, d, lat, yaw, skirt, skirt, y0 - 0.1, y0, np.array([30, 32, 36.0]), None, weather)
+    if near:
+        # Tyres showing below the body, seen from behind
+        for dz in (-1.35, 1.35):
+            for s in (-1, 1):
+                _hull(surf, cam, d + dz, lat + s * (w - 0.17) + dz * yaw, yaw, -0.32, 0.32, 0.14, 0.0, y0 + 0.12,
+                      {"rear": np.array([24, 24, 26.0])}, weather)
+        solid(surf, cam, d, lat, yaw, sh["skirt"], sh["skirt"], y0 - 0.1, y0, np.array([30, 32, 36.0]), None, weather)
     drawn_low = solid(surf, cam, d, lat, yaw, lower, lower, y0, ym, colour, None, weather, roll=0.0)
     solid(surf, cam, d, lat, yaw, lower, upper, ym, y1, colour, colour, weather, roll=roll)
 
-    # Wheels on the side we can see (cars beside us)
-    # Faces of a 12-point outline: 0-1 rear-left corner, 2 rear, 3-4 rear-right corner,
-    # 5 right flank, 6-7 front-right corner, 8 front, 9-10 front-left corner, 11 left flank
-    side_faces = {5: 1, 11: -1}
-    for face, s in side_faces.items():
-        if face in drawn_low and d < 60:
-            for dz in (-1.35, 1.35):
-                wheel(surf, cam, d, lat, yaw, dz, s * (w + 0.01), weather)
-
-    # Rear details on the lower body: black bumper strip, plate, wrap-around tail lights
-    rear_faces = [0, 1, 2, 3, 4]          # the rear corners and the rear
     h = ym - y0
-    band(surf, cam, d, lat, yaw, (lower, lower), y0, ym, y0, y0 + 0.3 * h, rear_faces, np.array([34, 36, 40.0]), weather)
+    if near:
+        # Wheels on the side we can see (cars beside us)
+        for face, s in faces["flanks"].items():
+            if face in drawn_low:
+                for dz in (-1.35, 1.35):
+                    wheel(surf, cam, d, lat, yaw, dz, s * (w + 0.01), weather)
+        # Black bumper strip across the rear corners and the rear
+        band(surf, cam, d, lat, yaw, (lower, lower), y0, ym, y0, y0 + 0.3 * h,
+             faces["corners"] + [faces["rear"]], np.array([34, 36, 40.0]), weather)
     bright = np.array([255, 62, 52.0]) if brake else np.array([182, 26, 32.0])
     band(surf, cam, d, lat, yaw, (lower, upper), ym, y1, ym + 0.25 * (y1 - ym), ym + 0.75 * (y1 - ym),
-         [2], np.array([96, 14, 20.0]), weather, roll=roll)                      # light bar across the back
+         [faces["rear"]], np.array([96, 14, 20.0]), weather, roll=roll)          # light bar across the back
     band(surf, cam, d, lat, yaw, (lower, upper), ym, y1, ym + 0.15 * (y1 - ym), ym + 0.85 * (y1 - ym),
-         [0, 1, 3, 4], bright, weather, roll=roll)                               # lamps round the corners
+         faces["corners"], bright, weather, roll=roll)                          # lamps round the corners
 
     def p(z, x, y):
         return cam.project(d + z, lat + x + z * yaw, y)
 
-    plate = [p(-rear - 0.01, -0.21, y0 + 0.38 * h), p(-rear - 0.01, 0.21, y0 + 0.38 * h),
-             p(-rear - 0.01, 0.21, y0 + 0.75 * h), p(-rear - 0.01, -0.21, y0 + 0.75 * h)]
-    _poly(surf, plate, _fogged(np.array([222, 222, 216.0]), d, weather))
+    if near:
+        plate = [p(-rear - 0.01, -0.21, y0 + 0.38 * h), p(-rear - 0.01, 0.21, y0 + 0.38 * h),
+                 p(-rear - 0.01, 0.21, y0 + 0.75 * h), p(-rear - 0.01, -0.21, y0 + 0.75 * h)]
+        _poly(surf, plate, _fogged(np.array([222, 222, 216.0]), d, weather))
 
     # Cabin: glass on every side, sloping front and rear, roof in body colour (or black)
-    cz0, cz1, tz0, tz1, cy1, ctw = st["cab"]
-    cab_bottom = outline(-cz0, cz1, w - 0.1, 0.3, 0.3)
-    cab_top = outline(-tz0, tz1, ctw, 0.22, 0.22)
+    cy1 = st["cab"][4]
     glass = GLASS * 0.85 + colour * 0.15
     cr = roll * 1.6
-    solid(surf, cam, d, lat, yaw, cab_bottom, cab_top, y1, cy1, glass, colour if roof is None else roof, weather,
-          roll=cr)
-    band(surf, cam, d, lat, yaw, (cab_bottom, cab_top), y1, cy1, y1 + 0.55 * (cy1 - y1), y1 + 0.9 * (cy1 - y1),
-         [2], glass + (SKY_LOW - glass) * 0.35, weather, roll=cr)               # sky in the rear glass
+    solid(surf, cam, d, lat, yaw, sh["cab_bottom"], sh["cab_top"], y1, cy1, glass,
+          colour if roof is None else roof, weather, roll=cr)
+    if near:
+        band(surf, cam, d, lat, yaw, (sh["cab_bottom"], sh["cab_top"]), y1, cy1, y1 + 0.55 * (cy1 - y1),
+             y1 + 0.9 * (cy1 - y1), [faces["rear"]], glass + (SKY_LOW - glass) * 0.35, weather, roll=cr)
 
     glow = (1.0 if brake else 0.0) + lights
     if glow > 0.05:
@@ -494,6 +514,9 @@ def _draw_lamp(surf, cam, d, side, weather, pal, glow):
         _glow(surf, hx, hy, 1.4 * FOCAL / d, glow, (255, 214, 150))
 
 
+PIERS = 60.0        # window piers are drawn up to this distance
+
+
 def _draw_building(surf, cam, d0, d1, side, front, depth, floors, colour, weather, pal, shop):
     """A building beside the road: a front with a cornice, glass windows between piers,
     a shopfront on the ground floor, an end wall facing us, and its shadow on the ground."""
@@ -514,12 +537,18 @@ def _draw_building(surf, cam, d0, d1, side, front, depth, floors, colour, weathe
         glass_hi = _fogged(np.minimum(pal.window * 1.25, 255), mid, weather)
         _poly(surf, _quad(cn, cf, 0.3, 2.9), _fogged(SHOP * 0.75 if shop else pal.window * 0.55, mid, weather))
         _poly(surf, _quad(cn, cf, 2.9, 3.2), _fogged(wall_rgb * 0.7, mid, weather), aa=False)   # shop fascia
-        for k in range(1, floors):
-            _poly(surf, _quad(cn, cf, k * FLOOR + 0.9, k * FLOOR + 1.6), glass_lo, aa=False)
-            _poly(surf, _quad(cn, cf, k * FLOOR + 1.6, k * FLOOR + 2.3), glass_hi, aa=False)
-        if floors > 1 and near < 90:
+        if near < 50:        # sky reflected in the upper half of each window
+            for k in range(1, floors):
+                _poly(surf, _quad(cn, cf, k * FLOOR + 0.9, k * FLOOR + 1.6), glass_lo, aa=False)
+                _poly(surf, _quad(cn, cf, k * FLOOR + 1.6, k * FLOOR + 2.3), glass_hi, aa=False)
+        else:                # far away the two tones blur into one
+            glass = _fogged(pal.window, mid, weather)
+            for k in range(1, floors):
+                _poly(surf, _quad(cn, cf, k * FLOOR + 0.9, k * FLOOR + 2.3), glass, aa=False)
+        if floors > 1 and near < PIERS:
             z = d0 + 2.0
-            while z < far - 1.0:
+            end = min(far - 1.0, PIERS)  # piers beyond this are under a pixel or two apart
+            while z < end:
                 if z > near:
                     _poly(surf, _quad(col(z, lat_f), col(z + 0.8, lat_f), FLOOR, height), wall, aa=False)
                 z += 2.6

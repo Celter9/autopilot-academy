@@ -84,6 +84,8 @@ class App:
         self.autoplay = False
         self.enhanced = True    # enhanced graphics in the big view (the network's input never changes)
         self.view = None
+        self.ahead = False      # the next tick was already simulated (see update)
+        self.frame_tick = -1    # which tick self.frame shows
 
         self.mode_tabs = ui.Segmented((WIDTH // 2 - 200, 10, 400, 32), MODES, {k: v[0] for k, v in MODES.items()})
         self.version_tabs = ui.Segmented((RX + RW - 308, 10, 308, 32), VERSIONS)
@@ -128,6 +130,8 @@ class App:
         self.car.v = 16.0
         self.episode += 1   # never reused, so live learning never joins frames from two drives
         self.frame_no = 0
+        self.ahead = False
+        self.frame_tick = -1
         self.player = 0.0
         self.command = 0.0
         self.reference = 0.0
@@ -215,6 +219,37 @@ class App:
 
     # ----- simulation --------------------------------------------------------------
     def update(self):
+        """One frame. The network decides on even frames from an image of the current moment.
+
+        With enhanced graphics two pictures are drawn per decision (the network's view and
+        the big view), which made every other frame twice as long and the motion uneven.
+        So on odd frames, after drawing, the next tick is simulated straight away and the
+        network's view of it is drawn; the even frame then only has to think. This is not a
+        delay: the next tick's steering was already fixed, so the network sees exactly the
+        image it would have seen, just drawn half a frame earlier.
+        """
+        if self.ahead:
+            self.ahead = False                 # this tick was simulated at the end of the last frame
+        else:
+            self.advance()
+        t = self.frame_no * DT
+        think = self.frame_no % 2 == 0 and self.driver
+        if not self.enhanced or (think and self.frame_tick != self.frame_no) or getattr(self, "frame", None) is None:
+            self.frame = render(self.track, self.car, self.weather, t=t, traffic=self.traffic)
+            self.frame_tick = self.frame_no
+        self.view = world_hd.render(self.track, self.car, self.weather, t=t, traffic=self.traffic) \
+            if self.enhanced else self.frame
+        if think:
+            self.think()
+        elif self.enhanced and self.driver and not self.paused:
+            self.advance()
+            self.ahead = True
+            self.frame = render(self.track, self.car, self.weather, t=t + DT, traffic=self.traffic)
+            self.frame_tick = self.frame_no + 1
+        self.frame_no += 1
+
+    def advance(self):
+        """Simulate one tick: steering from you or the network, then the physics."""
         pg = self.pg
         if self.mode == "teach":
             if self.autoplay:   # test hook: a scripted "human" steers like the expert
@@ -230,19 +265,10 @@ class App:
         self.distance += self.car.v * DT
         if crash:
             self.handle_crash(crash)
-        think = self.frame_no % 2 == 0 and self.driver
-        t = self.frame_no * DT
-        # The network's view (the look it trained on) is only needed when it decides
-        if think or not self.enhanced or getattr(self, "frame", None) is None:
-            self.frame = render(self.track, self.car, self.weather, t=t, traffic=self.traffic)
-        self.view = world_hd.render(self.track, self.car, self.weather, t=t, traffic=self.traffic)             if self.enhanced else self.frame
-        if think:
-            self.think()
-        self.frame_no += 1
 
     def think(self):
         """The network's decision (15 per second) and everything the right side shows."""
-        view = ai_view(frame_array(self.frame))
+        view = ai_view(self.frame)
         ai = self.driver.act(view)
         expert = expert_steer(self.track, self.car, self.traffic)
         self.reference = self.player if self.mode == "teach" else expert
@@ -699,6 +725,7 @@ class App:
 
     def run(self, frames=None, screenshot=None, realtime=True):
         running, count, busy = True, 0, 0.0
+        next_show = time.perf_counter()
         while running:
             start = time.perf_counter()
             for event in self.pg.event.get():
@@ -707,13 +734,22 @@ class App:
                 self.update()
             self.collect_evaluation()
             self.draw()
-            self.pg.display.flip()
             busy += time.perf_counter() - start
+            if realtime:
+                # Show each frame at its exact slot, 1/30 s apart, however long it took to
+                # draw; motion only looks smooth when frames arrive evenly. (Python 3.11's
+                # sleep is precise on Windows, unlike pygame's clock, and lets the live
+                # learner thread run while waiting.)
+                next_show += 1 / FPS
+                wait = next_show - time.perf_counter()
+                if wait > 0:
+                    time.sleep(wait)
+                elif wait < -1 / FPS:
+                    next_show = time.perf_counter()     # fell behind: start a fresh schedule
+            self.pg.display.flip()
             count += 1
             if frames and count >= frames:
                 break
-            if realtime:
-                self.clock.tick(FPS)
         if screenshot:
             self.pg.image.save(self.screen, screenshot)
         if frames:

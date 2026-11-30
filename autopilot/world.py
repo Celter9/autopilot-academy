@@ -675,8 +675,18 @@ def frame_array(surf):
 
 def ai_view(frame):
     """Quarter-resolution copy of the view: the image the network actually sees (80 x 160)."""
-    if not isinstance(frame, np.ndarray):
-        frame = frame_array(frame)
     s = AI_SCALE
-    # Integer box average; identical to taking the float mean and truncating, but faster
-    return (frame.reshape(H // s, s, W // s, s, 3).sum(axis=(1, 3), dtype=np.uint16) // (s * s)).astype(np.uint8)
+    surface = None
+    if not isinstance(frame, np.ndarray):
+        surface = frame
+        frame = pygame.surfarray.pixels3d(surface).transpose(1, 0, 2)   # a view: no copy
+    # Integer box average of each 4 x 4 block (the float mean, truncated), summed slice by
+    # slice: the same numbers as a reshaped sum, several times faster
+    acc = np.zeros((H // s, W // s, 3), np.uint16)
+    for i in range(s):
+        for j in range(s):
+            acc += frame[i::s, j::s]
+    del frame
+    if surface is not None:
+        del surface                      # releases the surface lock taken by pixels3d
+    return (acc // (s * s)).astype(np.uint8)
