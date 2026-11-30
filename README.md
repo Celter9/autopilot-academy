@@ -116,6 +116,10 @@ New-Item -ItemType Directory -Force $HOME\autopilot\models; Copy-Item pretrained
 
 ## Run
 
+To start the app, double-click **`Autopilot Academy.bat`** (there is also a shortcut on the
+Desktop).
+
+
 To train everything yourself (skip to the last command if you copied the pretrained
 models):
 
