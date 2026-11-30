@@ -21,6 +21,7 @@ from .world import (CAM_BACK, CAM_HEIGHT, DS, FLOOR, FOG_LEVELS, FRONT, HAZE, KE
 
 # The app's view size, so nothing is scaled; same framing as world.py
 SCALE = 808 / world.W
+CAM_LIMIT = ROAD_HALF - 0.3     # how far the camera may swing sideways (m)
 W, H = 808, 404
 HORIZON = round(world.HORIZON * SCALE)
 FOCAL = world.FOCAL * SCALE
@@ -110,6 +111,13 @@ _RAIN = [(int(_rng.integers(0, W)), int(_rng.integers(0, H * 2)), float(_rng.uni
 
 
 class _Camera(world._Camera):
+    def __init__(self, track, car):
+        super().__init__(track, car)
+        # The camera hangs 7 m behind the car, so when the car points sharply sideways it
+        # swings out over the pavement and flies through lamps and trees. Keep it above the
+        # road. (Display only: the network's own view keeps the camera it was trained with.)
+        self.x = min(max(self.x, -CAM_LIMIT), CAM_LIMIT)
+
     def project(self, d, lat, y):
         d = max(d, 0.6)
         k = d / DS
@@ -587,7 +595,7 @@ def render(track, car, weather, t=0.0, traffic=None):
     for j, d0, d1 in zip(idx, starts, ends):
         items.append((min(d1, 170.0), "building", (j, d0, d1)))
     d = (track.tree_s - cam.s) % track.length
-    for j in np.nonzero((d > 3.0) & (d < 160.0))[0]:
+    for j in np.nonzero((d > 1.2) & (d < 160.0))[0]:     # nearer than 1.2 m they are off screen
         items.append((d[j], "tree", j))
     if traffic is not None:
         g = (traffic.s - cam.s) % track.length
