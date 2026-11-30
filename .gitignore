@@ -26,3 +26,11 @@ installer/output/
 Thumbs.db
 desktop.ini
 ~$*
+
+# Trained versions shipped with the repo (a copy of C:\Users\Suchit\autopilot\models)
+!pretrained/
+!pretrained/*.pt
+!pretrained/*.npz
+
+# Synopsis slides list team members' university IDs; kept locally, never pushed
+Autopilot Academy - Synopsis.*

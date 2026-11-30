@@ -1,111 +1,92 @@
-# Autopilot Academy: Locked Project Spec
+# Autopilot Academy: Project Spec
 
-Locked: 2026-10-31
 Course: Deep Learning (23DS5PCDLG), B.M.S. College of Engineering
 Team: Rakshita Raju, Jyeshta Shetty, Suchit SM
-Deadline: around 15 December 2026 (5-week build, 11 Nov to 15 Dec)
+Target: finish by Wednesday 2 December 2026 (course deadline around 15 December)
+
+Revised 24 November 2026: the MetaDrive simulator, YOLO, road segmentation and the
+autoencoder were dropped to keep the project focused. The world is now a custom 2.5D
+city avenue with traffic, and the deep learning is concentrated in one network shown live.
 
 ## The idea
 
-A Windows driving game where you train an AI car, watch how its neural network
-decides and learns, break it, then fix it.
+A Windows app where a neural network learns to drive from camera images, overtaking
+traffic on a two-lane city avenue.
 
-- Left side: the 3D driving game.
-- Right side: a live view of the network, driven by its real values.
+- Left side: the test bench (driving view, modes, attacks, versions, stats).
+- Right side: the network working live. This is the main part of the project.
 
-## Game stages
+## Modes
 
-1. **Teach:** the player drives while the AI fine-tunes on their driving.
-2. **Watch:** the AI drives while the right panel runs live.
-3. **Break:** the player adds fog, rain, faded lane lines or sign stickers.
-4. **Fix It:** the AI retrains on those conditions, or uses the fog cleaner.
+1. **Teach:** you drive; the network learns your driving live (saved as V3).
+2. **Watch:** the network drives a track it has never seen.
+3. **Break:** add fog (light/heavy), rain or faded lane lines, or switch the world to a
+   new look no network trained on (distribution shift).
+4. **Fix It:** the network drives while the expert corrects it (DAgger); it retrains
+   live (saved as V5, so the shipped fog-trained V4 is never overwritten).
 
-## Right panel
+## Live deep learning panel (right side, light theme)
 
-- Network map
-- Layer explorer
-- Neuron viewer
-- Attention heatmap
-- Decision panel with confidence
-- Memory timeline
-- Training graphs: mistake score, and player vs AI steering
-- Black box replay after a crash
-- Version timeline
+- **Architecture strip:** each layer with its tensor shape, live activation, and (while
+  learning) the gradient size reaching it. Click a layer to inspect it.
+- **Live network:** neurons and connections of the last stages (pooled features → GRU →
+  dense → steering), drawn from the real weights and coloured by the live signal;
+  hover for exact weights and activations.
+- **Inspector:** feature maps, attention over the input, GRU memory, outputs.
+- **Learning:** driving and training error over time; live controls for learning rate,
+  freezing conv 1–3 (transfer learning) and replaying old data (catastrophic forgetting).
+- **Evaluation:** crashes per km per version and condition on unseen tracks.
+- **Steering (left):** network vs expert (or you) over the last 15 s, plus confidence.
+- **Versions:** V0 untrained, V1 early training, V2 base, V3 your driving, V4
+  fog-trained, V5 fixed live, V6 randomized (domain randomization: trained while the
+  colours, sky and car shapes keep changing); switch between them to compare. Live-trained versions
+  can be evaluated from the app (one unseen track, one minute per condition).
+- **Colour scheme "Cobalt & Ember":** Paper #F5F6F8, Ink #14181F, Cobalt #2E5BFF (the
+  network, positive values), Ember #F2683C (the expert, negative values, crashes, bad
+  weather).
 
-## Driving network (about 500,000 values)
+## World
+
+Chase-camera view of a busy two-lane city avenue (revised 25 November 2026; it was a
+country road): buildings with windows and shopfronts, pavements, street lamps and trees,
+in a muted, realistic palette. The ground is drawn row by row with numpy; cars,
+buildings, lamps and trees are projected 3D shapes drawn with pygame. The network sees the same image at 160 x 80.
+
+## DriveNet (179,091 weights)
 
 | Step | Part | Design |
 |---|---|---|
-| 1 | Camera input | One 160x90 colour image at about 15 frames per second |
-| 2 | Vision network | Compact CNN, 4-5 stages, skip connections and separable layers |
-| 3 | Spatial attention | Produces the heatmap |
-| 4 | Memory | GRU with about one second of context |
-| 5 | Outputs | Steering, speed or braking, and confidence |
-
-Object detection and road colouring are separate models.
+| 1 | Input | 160 x 80 colour image, 15 decisions per second |
+| 2 | CNN | 5 x 5 stem, then 3 residual blocks of depthwise-separable convolutions (24, 48, 96, 128 channels) with batch norm |
+| 3 | Spatial attention | 1 x 1 conv scores a 20 x 10 grid; softmax-weighted pooling |
+| 4 | Memory | GRU, 128 units |
+| 5 | Outputs | steering (tanh) and log uncertainty |
 
 ## Training
 
-- Base model: weight turns more heavily, include recovery driving, and vary
-  brightness, weather and camera position.
-- Setup: Huber loss for steering, AdamW, a falling learning rate, light dropout,
-  weight decay and early stopping.
-- Testing: use tracks the model never saw.
-- Live learning: freeze early vision layers and train the last vision stage, GRU
-  and outputs. Mix about half new data with half saved base data.
-- Fog adaptation: refresh BatchNorm values on fog images, then fine-tune.
-- Train on a background copy and swap it in every few seconds.
-
-## Saved versions
-
-| Version | Purpose |
-|---|---|
-| V0 | Untrained |
-| V1 | Early training |
-| V2 | Base model |
-| V3 | Fine-tuned on the player's driving (created live) |
-| V4 | Fog-trained (shipped as a backup, also created live) |
-
-- Save weights and BatchNorm values together.
-- Clear the GRU's memory when switching versions.
-- Label each version "pre-trained" or "trained just now".
-- Compare versions with ghost races and scorecards on the same road and weather.
-
-## Also included
-
-- Object detection model
-- Road colouring model
-- Fog-cleaning autoencoder
-
-## Tech stack
-
-- Game: Python, Panda3D, MetaDrive as the starting simulator
-- AI: PyTorch
-- Right panel: Dear PyGui
-- Packaging: PyInstaller, then Inno Setup for one `setup.exe`
-- Heavy training: Nebius, shut down when idle
-- Final app: runs offline on the laptop
-
-## Targets
-
-- Driving decision time: under 15 ms per frame on the laptop
-- Live update: visible improvement within about 60 seconds
-- Unseen track: one full lap without a crash
-- Fog: a measurable drop in crashes after Fix It
+- Imitation learning from an expert (pure pursuit on the true road and lane choice
+  from true traffic positions); random wobbles add recovery examples.
+- 30,000 clear-weather frames from 12 tracks; 12,000 bad-weather frames from 6 tracks;
+  3,000 validation frames from 2 unseen tracks.
+- Sequences of 10 frames; Huber loss weighted towards turns plus an uncertainty term;
+  AdamW with one-cycle learning rate; mirror and brightness augmentation.
+- V4 is V2 fine-tuned on bad weather mixed with clear weather.
+- Speed is handled by a simple cruise control; the network learns steering, including
+  when to change lanes.
 
 ## Results to report
 
-Compare the network with a simple CNN and a larger version on the same unseen
-tracks. Also compare every saved version.
+Closed-loop drives on unseen tracks for every version and weather condition (crashes,
+km driven, average steering mistake), written to `models/report.json` by
+`train/train_base.py`.
 
-## First milestone
+## Tech stack
 
-Build a rough app where the car drives on the left, a small network trains in the
-background, and the mistake graph updates on the right. Package it as an `.exe` and
-run it on the presentation laptop.
+- Python 3.11, NumPy renderer, PyTorch, pygame
+- Packaging: PyInstaller, then Inno Setup for one `setup.exe` (to do)
 
-## Presentation day
+## Still to do
 
-- Keep a recorded backup video.
-- Keep a ready-made fog model.
-- Be ready to explain how the network learns and why it is designed this way.
+- Ghost race between versions and black box crash replay
+- Package the `.exe`
+- Report, slides with real results, backup demo video, rehearsal

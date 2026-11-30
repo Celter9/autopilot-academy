@@ -1,0 +1,110 @@
+{
+  "weights": 179091,
+  "val_error": {
+    "V2": 0.08217260520905256,
+    "V4": 0.07948316354304552,
+    "V6": 0.07653539860621095
+  },
+  "drives": {
+    "V0 clear": {
+      "crashes": 120,
+      "km": 2.87,
+      "mistake": 0.6665
+    },
+    "V1 clear": {
+      "crashes": 30,
+      "km": 3.26,
+      "mistake": 0.2859
+    },
+    "V2 new look": {
+      "crashes": 143,
+      "km": 2.76,
+      "mistake": 0.8548
+    },
+    "V4 new look": {
+      "crashes": 131,
+      "km": 2.84,
+      "mistake": 0.7536
+    },
+    "V6 clear": {
+      "crashes": 4,
+      "km": 3.06,
+      "mistake": 0.2462
+    },
+    "V6 light fog": {
+      "crashes": 2,
+      "km": 3.05,
+      "mistake": 0.2391
+    },
+    "V6 heavy fog": {
+      "crashes": 12,
+      "km": 3.16,
+      "mistake": 0.2372
+    },
+    "V6 rain": {
+      "crashes": 2,
+      "km": 3.1,
+      "mistake": 0.2331
+    },
+    "V6 faded lines": {
+      "crashes": 2,
+      "km": 3.07,
+      "mistake": 0.2133
+    },
+    "V6 new look": {
+      "crashes": 33,
+      "km": 3.11,
+      "mistake": 0.3721
+    },
+    "V2 clear": {
+      "crashes": 1,
+      "km": 3.13,
+      "mistake": 0.2657
+    },
+    "V2 light fog": {
+      "crashes": 31,
+      "km": 3.28,
+      "mistake": 0.3265
+    },
+    "V2 heavy fog": {
+      "crashes": 90,
+      "km": 2.94,
+      "mistake": 0.5964
+    },
+    "V2 rain": {
+      "crashes": 3,
+      "km": 3.19,
+      "mistake": 0.2168
+    },
+    "V2 faded lines": {
+      "crashes": 5,
+      "km": 3.24,
+      "mistake": 0.2123
+    },
+    "V4 clear": {
+      "crashes": 4,
+      "km": 3.19,
+      "mistake": 0.2212
+    },
+    "V4 light fog": {
+      "crashes": 5,
+      "km": 3.3,
+      "mistake": 0.2008
+    },
+    "V4 heavy fog": {
+      "crashes": 6,
+      "km": 3.12,
+      "mistake": 0.229
+    },
+    "V4 rain": {
+      "crashes": 4,
+      "km": 3.13,
+      "mistake": 0.2823
+    },
+    "V4 faded lines": {
+      "crashes": 2,
+      "km": 3.19,
+      "mistake": 0.2191
+    }
+  }
+}
