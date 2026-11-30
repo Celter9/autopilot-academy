@@ -119,6 +119,15 @@ class _Camera(world._Camera):
         scale = FOCAL / d
         return W / 2 + (bend + lat - self.x - self.psi * d) * scale, HORIZON + (CAM_HEIGHT - y) * scale
 
+    def project_near(self, d, lat, y):
+        """Like project, but without the 0.6 m floor, for thin things passing right
+        beside the camera: they slide off the edge of the screen instead of vanishing."""
+        k = d / DS
+        i = min(int(k), len(self._bend_list) - 2)
+        b0 = self._bend_list[i]
+        scale = FOCAL / d
+        return W / 2 + (b0 + (self._bend_list[i + 1] - b0) * (k - i) + lat - self.x - self.psi * d) * scale,             HORIZON + (CAM_HEIGHT - y) * scale
+
     def column(self, d, lat):
         """Screen x and scale of a vertical edge at distance d, offset lat; a point at
         height y on it is at y_screen = HORIZON + (CAM_HEIGHT - y) * scale."""
@@ -498,7 +507,7 @@ def _draw_lamp(surf, cam, d, side, weather, pal, glow):
     """A street lamp: a pole with a base, an arm over the road and a lamp head."""
     lat = side * LAMP_LAT
     col = _fogged(pal.lamp, d, weather)
-    p = cam.project
+    p = cam.project_near
     _poly(surf, [p(d, lat - 0.12, 0), p(d, lat + 0.12, 0), p(d, lat + 0.12, 0.9), p(d, lat - 0.12, 0.9)], col)
     _poly(surf, [p(d, lat - 0.07, 0.9), p(d, lat + 0.07, 0.9), p(d, lat + 0.06, 7.3), p(d, lat - 0.06, 7.3)],
           _fogged(pal.lamp * 1.25, d, weather))
@@ -519,16 +528,13 @@ PIERS = 60.0        # window piers are drawn up to this distance
 
 def _draw_building(surf, cam, d0, d1, side, front, depth, floors, colour, weather, pal, shop):
     """A building beside the road: a front with a cornice, glass windows between piers,
-    a shopfront on the ground floor, an end wall facing us, and its shadow on the ground."""
+    a shopfront on the ground floor and an end wall facing us."""
     near, far = max(d0, 1.0), d1
     height = floors * FLOOR + 1.0
     lat_f, lat_b = side * front, side * (front + depth)
     p, col = cam.project, cam.column
     cn, cf = col(near, lat_f), col(far, lat_f)
     mid = 0.5 * (near + far)
-    if side < 0:      # the low sun on the left throws these buildings' shadows towards the road
-        reach = side * front + min(height * SHADOW[1], 9.0)
-        _poly(surf, [p(near, lat_f, 0), p(far, lat_f, 0), p(far, reach, 0), p(near, reach, 0)], (14, 20, 30, 46))
     wall_rgb = colour * (LIGHT["left"] if side < 0 else LIGHT["right"])
     wall = _fogged(wall_rgb, mid, weather)
     _poly(surf, _quad(cn, cf, 0, height), wall)
@@ -603,7 +609,7 @@ def render(track, car, weather, t=0.0, traffic=None):
             _draw_building(surf, cam, d0, d1, track.b_side[b], track.b_front[b], track.b_depth[b],
                            track.b_floors[b], colour, weather, pal, shop=b % 3 != 0)
         elif kind == "lamp":
-            if dist > 1.0:
+            if dist > 0.25:
                 for side in (-1, 1):
                     _draw_lamp(surf, cam, dist, side, weather, pal, street_lights)
         else:

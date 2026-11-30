@@ -19,6 +19,7 @@ from .world import DT, Car, Track, Traffic, Weather, ai_view, expert_steer, fram
 
 WIDTH, HEIGHT = 1520, 780
 FPS = 30
+TEACH_STEER = 0.45             # how far a steering key turns the wheel (Shift: full lock)
 UNSEEN_TRACK = 100
 LX, LW = 16, 840                       # left column: the simulation
 RX, RW = 872, 632                      # right column: the network
@@ -33,7 +34,7 @@ HISTORY = 225                  # 15 s of decisions at 15 per second
 CY = 128                       # vertical centre of the architecture strip
 
 MODES = {
-    "teach": ("Teach", "You drive with the arrow keys; the network learns from you (saved as V3)."),
+    "teach": ("Teach", "You drive; the network learns to copy you (saved as V3)."),
     "watch": ("Watch", "The network drives a track it has never seen."),
     "break": ("Break", "Add fog, rain, faded lines or a new look and see what the network gets wrong."),
     "fixit": ("Fix It", "The network drives, the expert corrects it, and it retrains live (saved as V5)."),
@@ -51,6 +52,13 @@ DIAGRAM = [
     ("out", "Steering", "tanh", "Steering in [-1, 1] and a learned uncertainty, shown as confidence.", None, "steer"),
 ]
 CONV_SHAPES = {"conv1": (24, 40, 80), "conv2": (48, 20, 40), "conv3": (96, 10, 20), "conv4": (128, 10, 20)}
+# What to do, shown at the bottom of the driving view
+MODE_HINTS = {
+    "teach": "Steer with ← → (or A D), hold Shift for sharp turns · stay in a lane, overtake slow cars · "
+             "the network copies you",
+    "fixit": "The network drives · the expert's correct steering retrains it live (DAgger) · "
+             "watch the error fall",
+}
 CONDITIONS = ["clear", "light fog", "heavy fog", "rain", "faded lines", "new look"]
 
 
@@ -254,10 +262,16 @@ class App:
         if self.mode == "teach":
             if self.autoplay:   # test hook: a scripted "human" steers like the expert
                 target = expert_steer(self.track, self.car, self.traffic)
+                rate = 3.0
             else:
+                # Keys turn the wheel gently (a bend needs about a third of full lock); hold
+                # Shift for full lock. Let go and the wheel recentres quickly, as in a car.
                 keys = pg.key.get_pressed()
-                target = (keys[pg.K_RIGHT] or keys[pg.K_d]) - (keys[pg.K_LEFT] or keys[pg.K_a])
-            self.player += float(np.clip(target - self.player, -3 * DT, 3 * DT))
+                direction = (keys[pg.K_RIGHT] or keys[pg.K_d]) - (keys[pg.K_LEFT] or keys[pg.K_a])
+                hard = keys[pg.K_LSHIFT] or keys[pg.K_RSHIFT]
+                target = direction * (1.0 if hard else TEACH_STEER)
+                rate = 2.0 if direction else 4.0
+            self.player += float(np.clip(target - self.player, -rate * DT, rate * DT))
             command = self.player
         else:
             command = self.command
@@ -367,6 +381,9 @@ class App:
             ui.label_box(s, f"Network driving · {self.version} {VERSIONS[self.version]}", (x + 12, y + 12))
         if self.mode in ("teach", "fixit"):
             ui.label_box(s, f"Learning live · update {self.updates}", (x + 12, y + 40), bg=ui.COBALT + (225,))
+        hint = MODE_HINTS.get(self.mode)
+        if hint:
+            ui.label_box(s, hint, (x + w // 2, y + h - 12), anchor="midbottom")
         right = x + w - 12
         for tag, on in ((f"{['', 'Light', 'Heavy'][self.weather.fog]} fog", self.weather.fog),
                         ("Rain", self.weather.rain), ("Faded lines", self.weather.faded),
