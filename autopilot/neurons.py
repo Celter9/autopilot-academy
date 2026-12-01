@@ -1,6 +1,6 @@
-"""Live neuron-and-connection view of DriveNet's last stages, drawn from its real weights.
+"""Live neuron-and-connection view of the driving network, drawn from its real weights.
 
-    pooled features (128) -> GRU memory (128) -> dense + ReLU (64) -> steering (1)
+    fused sensor features (64) -> GRU memory (64) -> dense + ReLU (32) -> steering (1)
 
 Each layer shows its most active neurons. A connection's colour is the sign of the
 signal it carries right now (weight x source activation): blue positive, orange
@@ -14,12 +14,12 @@ from . import ui
 SHOW = 14
 TOP_INPUTS = 4
 LAYERS = [
-    ("pooled", "Pooled features", 128, "Conv 4 channel {i}, averaged over the image using the attention weights."),
-    ("memory", "GRU memory", 128, "Memory unit {i}: updated every frame from the pooled features and its own past."),
-    ("dense", "Dense + ReLU", 64, "Hidden unit {i} of the steering head (ReLU keeps only positive values)."),
+    ("fused", "Fused sensors", 64, "Fusion unit {i}: mixes the LiDAR rays (after attention) with the camera's lane measurements."),
+    ("memory", "GRU memory", 64, "Memory unit {i}: updated every decision from the fused sensors and its own past."),
+    ("dense", "Dense + ReLU", 32, "Hidden unit {i} of the steering head (ReLU keeps only positive values)."),
     ("steer", "Steering", 1, "steering = tanh(Σ w·dense + b): −1 is full left, +1 full right."),
 ]
-SHORT = {"pooled": "Feature", "memory": "GRU", "dense": "Dense", "steer": "Steering"}
+SHORT = {"fused": "Fusion", "memory": "GRU", "dense": "Dense", "steer": "Steering"}
 NEUTRAL = np.array(ui.mix(ui.WHITE, ui.INK, 0.07), np.float32)
 POS = np.array(ui.COBALT, np.float32)
 NEG = np.array(ui.EMBER, np.float32)
@@ -44,7 +44,7 @@ class NeuronGraph:
 
     def update(self, model, last):
         """Called on every network decision with the model and its latest activations."""
-        self.acts = {"pooled": last["pooled"], "memory": last["memory"], "dense": last["dense"],
+        self.acts = {"fused": last["fused"], "memory": last["memory"], "dense": last["dense"],
                      "steer": np.array([last["steer"]], np.float32)}
         w_ih = model.gru.weight_ih_l0.detach()
         n = w_ih.shape[0] // 3
@@ -104,7 +104,7 @@ class NeuronGraph:
 
     def _value(self, key, i):
         a = self.acts[key]
-        if key in ("pooled", "dense"):
+        if key in ("fused", "dense"):
             return float(a[i] / max(a.max(), 1e-6))
         return float(np.clip(a[i], -1, 1))
 

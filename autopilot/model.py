@@ -76,6 +76,92 @@ class DriveNet(nn.Module):
         }
 
 
+class CameraNet(nn.Module):
+    """The camera's network: reads the lanes from the image (perception).
+
+        camera image (3 x 80 x 160)
+          -> the same CNN and spatial attention as DriveNet
+          -> 5 lane measurements (position, heading, how the road bends at 12, 25, 45 m)
+             and how unsure it is about each
+
+    The simulator knows the true values (sensors.lane_truth), so it learns them with
+    exact labels. It does not steer: the driving network does that.
+    """
+
+    N_OUT = 5
+
+    def __init__(self):
+        super().__init__()
+        self.stem = nn.Sequential(nn.Conv2d(3, 24, 5, 2, 2, bias=False), nn.BatchNorm2d(24), nn.ReLU())
+        self.stage1 = SepBlock(24, 48, 2)
+        self.stage2 = SepBlock(48, 96, 2)
+        self.stage3 = SepBlock(96, 128, 1)
+        self.attn = nn.Conv2d(128, 1, 1)
+        self.head = nn.Sequential(nn.Linear(128, 64), nn.ReLU(), nn.Linear(64, 2 * self.N_OUT))
+
+    def forward(self, images):
+        """images: (batch, 3, 80, 160) floats."""
+        f0 = self.stem(images)
+        f1 = self.stage1(f0)
+        f2 = self.stage2(f1)
+        f3 = self.stage3(f2)
+        attn = torch.softmax(self.attn(f3).flatten(1), dim=1)
+        pooled = (f3.flatten(2) * attn.unsqueeze(1)).sum(-1)
+        out = self.head(pooled)
+        return {"lane": out[:, :self.N_OUT], "log_sigma": out[:, self.N_OUT:].clamp(-6, 2),
+                "attention": attn.view(-1, *ATTN_SHAPE), "features": (f0, f1, f2, f3), "pooled": pooled}
+
+
+class DrivePolicy(nn.Module):
+    """The driving network: fuses LiDAR and camera measurements and steers.
+
+        LiDAR: 32 ray distances --> ray encoder (1-D convolutions across the fan of rays)
+                                --> attention over the rays (which ones matter now)
+        camera: 5 lane measurements, and two sensor-health flags (is each sensor working)
+          --> fused --> GRU memory --> steering (-1 .. 1) and an uncertainty estimate
+
+    It never sees pixels, so changing how the world looks never requires retraining it.
+    """
+
+    N_RAYS, N_LANE, N_EXTRA = 32, 5, 3
+
+    def __init__(self):
+        super().__init__()
+        import math
+        angles = torch.linspace(-80, 80, self.N_RAYS) * math.pi / 180
+        self.register_buffer("ray_angle", torch.stack([angles.sin(), angles.cos()]))
+        self.ray_conv = nn.Sequential(nn.Conv1d(3, 16, 5, padding=2), nn.ReLU(),
+                                      nn.Conv1d(16, 24, 5, padding=2), nn.ReLU())
+        self.ray_attn = nn.Conv1d(24, 1, 1)
+        self.fuse = nn.Linear(24 + 24 + self.N_LANE + self.N_EXTRA, 64)
+        self.gru = nn.GRU(64, 64, batch_first=True)
+        self.steer = nn.Sequential(nn.Linear(64, 32), nn.ReLU(), nn.Dropout(0.1), nn.Linear(32, 1))
+        self.log_sigma = nn.Linear(64, 1)
+
+    def forward(self, rays, lane, extra, hidden=None):
+        """rays: (b, t, 32) closeness 0 (nothing within range) .. 1 (touching);
+        lane: (b, t, 5) scaled lane measurements; extra: (b, t, 3) lidar ok, camera ok, speed."""
+        b, t, n = rays.shape
+        x = torch.cat([rays.reshape(b * t, 1, n), self.ray_angle.expand(b * t, 2, n)], dim=1)
+        f = self.ray_conv(x)
+        attn = torch.softmax(self.ray_attn(f).squeeze(1), dim=-1)
+        pooled = (f * attn.unsqueeze(1)).sum(-1)
+        fused = F.relu(self.fuse(torch.cat([pooled, f.max(-1).values, lane.reshape(b * t, -1),
+                                            extra.reshape(b * t, -1)], dim=1)))
+        memory, hidden = self.gru(fused.view(b, t, -1), hidden)
+        dense = F.relu(self.steer[0](memory))
+        return {
+            "steer": torch.tanh(self.steer[3](self.steer[2](dense))).squeeze(-1),
+            "log_sigma": self.log_sigma(memory).squeeze(-1).clamp(-5, 1),
+            "hidden": hidden,
+            "ray_attention": attn.view(b, t, n),
+            "ray_features": f.view(b, t, -1, n),
+            "fused": fused.view(b, t, -1),
+            "memory": memory,
+            "dense": dense,
+        }
+
+
 def to_input(views, device):
     """uint8 images (..., 80, 160, 3) -> normalised float tensor (..., 3, 80, 160)."""
     x = torch.as_tensor(views, device=device)

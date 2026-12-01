@@ -16,7 +16,7 @@ import numpy as np
 import pygame
 from pygame import gfxdraw
 
-from .world import (CAM_BACK, CAM_HEIGHT, DS, FLOOR, FOG_LEVELS, FRONT, HAZE, KERB_W, LAMP_LAT, LAMP_STEP,
+from .world import (CAM_BACK, CAM_HEIGHT, DS, FLOOR, FOG_LEVELS, HAZE, KERB_W, LAMP_LAT, LAMP_STEP,
                     LANE_W, N_COLOURS, PAVE_W, RAIL_LAT, RAIL_STEP, ROAD_HALF, SHOULDER, SPEED, VERGE, VIEW,
                     Weather, bend, visible_plots)
 
@@ -260,24 +260,39 @@ class _Fog:
 
 
 _GLOW = {}
+_GLOW_STEP = 1.05
+_GLOW_LOG = math.log(_GLOW_STEP)
+_GLOW_MAX = 360              # radius cap in pixels: a bigger halo is just a wash over the view
+_GLOW_BUDGET = 25_000_000    # pixels kept in the cache (about 100 MB)
+_glow_pixels = 0
+
+
+def _glow_radius(r):
+    """Round a radius to 5% steps, so halos of nearly the same size share one cached
+    image (an exact size per distance meant building a new image for almost every halo)."""
+    return max(2, min(_GLOW_MAX, int(_GLOW_STEP ** round(math.log(max(r, 2.0)) / _GLOW_LOG))))
 
 
 def _glow(surf, x, y, rx, strength, colour, ry=None):
     """Add a soft halo of light centred at x, y (rx, ry: radii in pixels)."""
-    rx = max(int(rx), 2)
-    ry = max(int(ry if ry is not None else rx / 1.8), 2)
-    if x + rx < 0 or x - rx > W or y + ry < 0 or y - ry > H or rx > 2000:
+    global _glow_pixels
+    ry = ry if ry is not None else rx / 1.8
+    if x + rx < 0 or x - rx > W or y + ry < 0 or y - ry > H:
         return
+    rx, ry = _glow_radius(rx), _glow_radius(ry)
     key = (rx, ry, int(min(strength, 1.0) * 10), colour)
     img = _GLOW.get(key)
     if img is None:
-        gx, gy = np.meshgrid(np.linspace(-1, 1, 2 * rx), np.linspace(-1, 1, 2 * ry), indexing="ij")
+        gx, gy = np.meshgrid(np.linspace(-1, 1, 2 * rx, dtype=np.float32),
+                             np.linspace(-1, 1, 2 * ry, dtype=np.float32), indexing="ij")
         fall = np.clip(1 - np.hypot(gx, gy), 0, 1) ** 2 * min(strength, 1.0)
         img = pygame.Surface((2 * rx, 2 * ry))
-        pygame.surfarray.blit_array(img, (fall[..., None] * colour).astype(np.uint8))
-        if len(_GLOW) > 600:
-            _GLOW.clear()
+        pygame.surfarray.blit_array(img, (fall[..., None] * np.array(colour, np.float32)).astype(np.uint8))
+        while _GLOW and _glow_pixels > _GLOW_BUDGET:   # forget the oldest halos first
+            old = _GLOW.pop(next(iter(_GLOW)))
+            _glow_pixels -= old.get_width() * old.get_height()
         _GLOW[key] = img
+        _glow_pixels += 4 * rx * ry
     surf.blit(img, (int(x) - rx, int(y) - ry), special_flags=pygame.BLEND_RGB_ADD)
 
 

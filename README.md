@@ -2,21 +2,24 @@
 
 **Watch a neural network learn to drive.**
 
-A deep learning project where a convolutional + recurrent network learns to drive a car
-from camera images, on a four-lane road (two lanes each way, traffic keeps left) with cars to
-overtake and oncoming traffic, in five settings: city, city at night, highway, suburbs and
-countryside. The left side of the app is the simulation; the right side is the network
-working live:
+A deep learning project where a car learns to drive the way real self-driving cars are
+built: a **LiDAR** measures distances, a **camera network** (CNN) finds the lane, and a
+small **driving network** fuses both and steers. It drives a four-lane road (two lanes each
+way, traffic keeps left) with cars to overtake and oncoming traffic, in five settings:
+city, city at night, highway, suburbs and countryside. The left side of the app is the
+simulation; the right side is the networks working live:
 
-- **Architecture diagram:** DriveNet's layers with their real tensor shapes, each showing
-  its live activation and, while learning, the size of the gradient reaching it.
-- **Inspector:** click any layer to see its feature maps, the attention map over the
-  camera image, the GRU memory, or the outputs.
+- **Architecture diagram:** the camera branch and the LiDAR branch joining into fusion,
+  memory and steering, each part showing its live activation and, while learning, the
+  size of the gradient reaching it.
+- **Inspector:** click any part to see the camera's attention, feature maps, the lane
+  measurements against the truth, the LiDAR scan, which rays the network is paying
+  attention to, the GRU memory, or the outputs.
 - **Learning:** driving and training error over time, with live controls for the
-  learning rate, freezing early layers and replaying old data.
+  learning rate, freezing the LiDAR encoder and replaying old data.
 - **Evaluation:** crashes per km for every saved version on unseen tracks in all five
-  settings, in clear weather, fog, rain, with faded lines, and in a new look no network
-  trained on.
+  settings: clear, fog, rain, faded lines, a new look no network trained on, and with
+  the LiDAR or the camera switched off.
 
 Deep Learning course project, Department of Artificial Intelligence & Data Science,
 B.M.S. College of Engineering.
@@ -25,29 +28,78 @@ B.M.S. College of Engineering.
 
 | Mode | What happens |
 |---|---|
-| **1 Teach** | You drive. The network learns your driving live and is saved as V3. |
+| **1 Teach** | You drive. The driving network learns your driving live and is saved as V3. |
 | **2 Watch** | The network drives a track it has never seen. Pick the setting (City, Night, Highway, Suburbs, Country) at the top of the driving view. |
-| **3 Break** | Add fog, rain or faded lane lines, or switch the world to a new look, and watch it struggle. |
+| **3 Break** | Add fog, rain or faded lane lines, switch the world to a new look, or break a sensor (LiDAR off, noisy LiDAR, camera off), and watch what goes wrong. |
 | **4 Fix It** | The network keeps driving while an expert corrects it (DAgger); it retrains live and is saved as V5. |
 
-While it learns, you can change the learning rate, freeze or unfreeze the early layers
-(transfer learning; the frozen layers' gradient bars drop to zero) and turn replay of
-old data on or off (to see catastrophic forgetting). Switch between saved versions to
-compare how driving changes with training:
+Turn on **Show rays** (or press V) to see the 32 LiDAR rays on the road, coloured by
+what they hit.
+
+While it learns, you can change the learning rate, freeze or unfreeze the LiDAR encoder
+(transfer learning; the frozen parts' gradient bars drop to zero) and turn replay of old
+data on or off (to see catastrophic forgetting). Switch between saved versions of the
+driving network to compare how driving changes with training:
 
 | Version | What it is |
 |---|---|
 | V0 Untrained | random weights |
-| V1 Early training | 250 training steps |
-| V2 Base model | fully trained on clear weather in all five settings, plus one round of offline DAgger |
-| V3 Your driving | V2 fine-tuned live on your driving (Teach) |
-| V4 Fog-trained | V2 fine-tuned offline on fog, rain and faded lines |
-| V5 Fixed live | fine-tuned live in bad weather with the expert correcting it (Fix It) |
-| V6 Randomized | V4 fine-tuned with random colours, skies and car shapes (domain randomization) |
+| V1 Early training | 300 training steps |
+| V2 Base model | fully trained by imitation learning, plus one round of DAgger |
+| V3 Your driving | fine-tuned live on your driving (Teach) |
+| V4 Robust | V2's training plus sensor failures: learns to drive on whichever sensor is left |
+| V5 Fixed live | fine-tuned live with the expert correcting it (Fix It) |
 
-Versions trained live can be tested from the Evaluation tab: in the background, the app
-drives an unseen track in each setting (20 s each) in clear weather, light fog, heavy fog
-and the new look, and adds the result to the table.
+All versions share the same camera network. Versions trained live can be tested from
+the Evaluation tab: in the background, the app drives an unseen track in each setting
+(20 s each) in all 8 conditions and adds the result to the table.
+
+## Why sensor fusion
+
+The first version of this project was **end-to-end**: one CNN went straight from pixels
+to steering. It drove well, but it learned whatever in the picture happened to help, sky
+colours and car shapes included, so every change to how the world looked meant
+recording new data and retraining. Real self-driving cars avoid this by splitting the
+job:
+
+```
+camera image (160 x 80) --> camera network --> 5 lane measurements --+
+LiDAR (32 rays)         --------------------> 32 distances ----------+--> driving network --> steering
+sensor health, speed    ---------------------------------------------+
+```
+
+- The **LiDAR** measures geometry (road edges, the highway barrier, cars), so colours
+  and lighting do not matter to it. It cannot see paint.
+- The **camera network** has one job, finding the lane: where the car is in it, its
+  angle, and how the road bends at 12, 25 and 45 m, each with an uncertainty. It is
+  trained once, with random colours, so it learns lanes rather than looks.
+- The **driving network never sees pixels**. It reads distances and lane measurements,
+  which mean the same thing in every setting.
+
+## Results
+
+Crashes per km when each version drives an unseen track in each of the five settings
+(45 s each, about 3 km per cell), with the real camera network in the loop. Lower is
+better.
+
+| Version | Clear | Light fog | Heavy fog | Rain | Faded lines | New look | LiDAR off | Camera off |
+|---|---|---|---|---|---|---|---|---|
+| V0 Untrained | 60.8 | – | – | – | – | – | – | – |
+| V1 Early training | 2.9 | – | – | – | – | – | – | – |
+| V2 Base model | 0.3 | 0.0 | 0.0 | 0.7 | 0.3 | 1.9 | 0.4 | 31.6 |
+| V4 Robust | 0.6 | 1.0 | 0.0 | 0.3 | 0.3 | 1.6 | 0.7 | 6.9 |
+
+- **Fog, rain and faded lines barely matter:** the LiDAR still sees the kerbs when the
+  camera struggles, and the camera still sees the lane when fog shortens the LiDAR.
+- **The new look** (colours no network trained on) is the hardest weather condition, but
+  far from a failure, thanks to the camera network's domain randomization.
+- **Losing the camera breaks V2** (31.6 crashes per km); **V4, trained with sensor
+  failures, drives on its LiDAR** (6.9). Losing the LiDAR costs little for both, because
+  the camera alone can keep the lane.
+- **DAgger mattered for perception too:** before the camera network was retrained on the
+  driver's own driving, V2 crashed 7.9 times per km on a clear day. When the car drifted,
+  the camera saw views it never trained on and its heading error doubled. Testing with
+  perfect lane measurements showed the driving network itself was fine.
 
 ## Design
 
@@ -58,7 +110,7 @@ The interface uses one colour scheme, **Cobalt & Ember**:
 | Paper | `#F5F6F8` | backgrounds |
 | Ink | `#14181F` | text and structure |
 | Cobalt | `#2E5BFF` | the network: its steering, activations, positive weights, learning |
-| Ember | `#F2683C` | the expert (or you), negative weights, crashes and bad weather |
+| Ember | `#F2683C` | the expert (or you), negative weights, crashes, bad weather, broken sensors |
 
 Every other shade is a mix of these four.
 
@@ -76,34 +128,17 @@ the road, hitting a car or crossing the centre line counts as a crash.
 | Suburbs | houses with pitched roofs, front gardens and hedges, street lamps |
 | Countryside | fields, guardrails, conifers and broadleaf trees, hills |
 
-The network sees exactly the picture you see, shrunk to 160 x 80 (the **Input** image in
-the architecture strip). Every version is trained and tested in all five settings.
+## The networks
 
-## Why V6 exists: appearance vs what matters
+- **Camera network** (80,475 weights): 4 CNN layers built from separable convolutions
+  with skip connections, spatial attention over a 20 x 10 grid, and 5 lane measurements
+  with their uncertainty.
+- **Driving network** (33,011 weights): 1-D convolutions across the fan of LiDAR rays,
+  attention over the rays, fusion with the lane measurements and sensor health, a GRU
+  memory of 64 values, and steering plus an uncertainty shown as confidence.
 
-The network learns from raw pixels. Nobody tells it to look at the road and ignore the
-colour of the sky or the shape of the cars, so it may rely on both. Change how the world
-looks (the **New look** switch: a dusk sky, warm sandstone colours, golden grass, a yellow car) and V2 and V4 see
-images unlike anything they trained on: a *distribution shift*.
-
-V6 is trained with **domain randomization**: while recording its training data, the
-colours of the buildings, windows, pavements, road, sky, trees and cars, and the shapes
-of the cars, change
-every few seconds. Appearance stops being useful, so it learns what actually decides
-the steering: road edges, lane lines and traffic. The New look is never used in
-training; it is the test.
-
-## The network
-
-DriveNet, 179,091 weights:
-
-- 4 CNN layers built from separable convolutions with skip connections
-- spatial attention over a 20 x 10 grid
-- a GRU memory of 128 values
-- outputs: steering, plus an uncertainty estimate shown as confidence
-
-See [learn/02-how-drivenet-works.md](learn/02-how-drivenet-works.md) for a plain-language
-explanation.
+See [learn/02-how-the-driver-works.md](learn/02-how-the-driver-works.md) for a
+plain-language explanation.
 
 ## Setup
 
@@ -118,81 +153,86 @@ C:\Users\Suchit\autopilot\venv\Scripts\python.exe -m pip install numpy pygame pi
 
 ## Trained models
 
-The `pretrained` folder holds the trained versions V0 to V6, the replay data used by live
-learning, and the test results. To run the app without training, copy them to the models
-folder:
+The `pretrained` folder holds the trained camera network, versions V0, V1, V2 and V4 of
+the driving network, the replay data used by live learning, and the test results. To run
+the app without training, copy them to the models folder:
 
 ```powershell
-New-Item -ItemType Directory -Force $HOME\autopilot\models; Copy-Item pretrained\* $HOME\autopilot\models
+New-Item -ItemType Directory -Force $HOME\autopilot\models\fusion; Copy-Item pretrained\* $HOME\autopilot\models\fusion
 ```
 
 ## Run
 
 To start the app, double-click **`Autopilot Academy.bat`** (or make a Desktop shortcut to
-it).
-
-
-To train everything yourself (skip to the last command if you copied the pretrained
-models):
-
-```bash
-C:\Users\Suchit\autopilot\venv\Scripts\python.exe train\collect_data.py
-```
-
-```bash
-C:\Users\Suchit\autopilot\venv\Scripts\python.exe train\train_base.py
-```
-
-Then one round of DAgger, which improves V2 and V4 (see below):
-
-```bash
-C:\Users\Suchit\autopilot\venv\Scripts\python.exe train\collect_dagger.py
-```
-
-```bash
-C:\Users\Suchit\autopilot\venv\Scripts\python.exe train\train_dagger.py
-```
-
-For V6 (domain randomization):
-
-```bash
-C:\Users\Suchit\autopilot\venv\Scripts\python.exe train\collect_data.py --randomized
-```
-
-```bash
-C:\Users\Suchit\autopilot\venv\Scripts\python.exe train\train_randomized.py
-```
+it), or run:
 
 ```bash
 C:\Users\Suchit\autopilot\venv\Scripts\python.exe run.py
 ```
 
-`collect_data.py` records an expert driving 30 tracks spread over the five settings (a few
-minutes). `train_base.py`
-trains versions V0, V1, V2 and V4 and tests them on unseen tracks, writing
-`models\report.json`. `collect_dagger.py` lets V4 drive while the expert labels every frame,
-including its mistakes, and `train_dagger.py` retrains V2 and V4 on the old data plus
-these frames (DAgger), so they learn to recover from their own drift. Rebuild V3 and V5
-in the app (Teach, Fix It) and V6 afterwards.
+To train everything yourself (about 30 minutes on an RTX 4050), record the data:
+
+```bash
+C:\Users\Suchit\autopilot\venv\Scripts\python.exe train\collect_sensors.py
+```
+
+```bash
+C:\Users\Suchit\autopilot\venv\Scripts\python.exe train\collect_sensors.py --camera
+```
+
+then train the camera network and the driving network:
+
+```bash
+C:\Users\Suchit\autopilot\venv\Scripts\python.exe train\train_camera.py
+```
+
+```bash
+C:\Users\Suchit\autopilot\venv\Scripts\python.exe train\train_driver.py
+```
+
+then one round of DAgger for both networks: let the trained driver drive, record what
+it sees, and train both again:
+
+```bash
+C:\Users\Suchit\autopilot\venv\Scripts\python.exe train\collect_sensors.py --dagger
+```
+
+```bash
+C:\Users\Suchit\autopilot\venv\Scripts\python.exe train\train_camera.py
+```
+
+```bash
+C:\Users\Suchit\autopilot\venv\Scripts\python.exe train\train_driver.py
+```
+
+`collect_sensors.py` records an expert driving 60 tracks over the five settings as sensor
+readings (seconds), and `--camera` renders 45,000 labelled camera images (a few
+minutes). `train_camera.py` trains the camera network. `train_driver.py` trains versions
+V0, V1, V2 and V4 of the driving network, then tests every version on unseen tracks with
+the real camera network in the loop, writing `models\fusion\report.json`.
+`--dagger` lets V2 drive with its own camera and records the images and sensor readings
+it meets, labelled with the true lane and the expert's steering. Rebuild V3 and V5 in
+the app (Teach, Fix It).
 
 ## Controls
 
 | Key | Action |
 |---|---|
 | 1 – 4 | Teach, Watch, Break, Fix It |
-| ← → or A D | Steer (Teach) |
+| ← → or A D | Steer (Teach; hold Shift for sharp turns) |
 | F / R / L / G | Fog level, rain, faded lines, new look (Break, Fix It) |
+| K / M / C | LiDAR off, noisy LiDAR, camera off (Break, Fix It) |
+| V | Show or hide the LiDAR rays |
 | T | Next setting (City, Night, Highway, Suburbs, Country) |
 | Q / E | Previous / next saved version |
 | [ / ] | Lower / raise the learning rate |
-| Z / X | Freeze early layers / replay old data |
-| H | Show or hide attention |
+| Z / X | Freeze the LiDAR encoder / replay old data |
 | N | New unseen track |
 | Space | Pause |
 
 ## Folders
 
-- `autopilot/`: the app, world, network and live learner
+- `autopilot/`: the app, world, sensors, networks and live learner
 - `train/`: data recording and offline training
 - `learn/`: plain-language lessons for each concept
 - `PROJECT_SPEC.md`: the design
