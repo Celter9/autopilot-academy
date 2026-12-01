@@ -6,12 +6,13 @@ Target: finish by Wednesday 2 December 2026 (course deadline around 15 December)
 
 Revised 24 November 2026: the MetaDrive simulator, YOLO, road segmentation and the
 autoencoder were dropped to keep the project focused. The world is now a custom 2.5D
-city avenue with traffic, and the deep learning is concentrated in one network shown live.
+four-lane road with traffic in five settings, and the deep learning is concentrated in one network shown live.
 
 ## The idea
 
 A Windows app where a neural network learns to drive from camera images, overtaking
-traffic on a two-lane city avenue.
+traffic on a four-lane road (two lanes each way, oncoming traffic, traffic keeps left)
+in five settings: city, city at night, highway, suburbs and countryside.
 
 - Left side: the test bench (driving view, modes, attacks, versions, stats).
 - Right side: the network working live. This is the main part of the project.
@@ -47,10 +48,12 @@ traffic on a two-lane city avenue.
 
 ## World
 
-Chase-camera view of a busy two-lane city avenue (revised 25 November 2026; it was a
-country road): buildings with windows and shopfronts, pavements, street lamps and trees,
-in a muted, realistic palette. The ground is drawn row by row with numpy; cars,
-buildings, lamps and trees are projected 3D shapes drawn with pygame. The network sees the same image at 160 x 80.
+Chase-camera view of a four-lane road, two lanes each way with oncoming traffic (revised
+1 December 2026; before that a two-lane city avenue, and first a country road). Five
+settings: city, city at night, highway, suburbs and countryside, each with its own ground,
+sky and scenery. One renderer (scene.py) draws the view: the ground row by row with numpy,
+cars, buildings, houses, lamps and trees as projected 3D shapes. The network sees exactly
+this image, shrunk to 160 x 80. Crossing the centre line counts as a crash.
 
 ## DriveNet (179,091 weights)
 

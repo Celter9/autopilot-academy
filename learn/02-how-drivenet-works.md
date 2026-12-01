@@ -68,7 +68,8 @@ new information to let in. The grid of squares in the app is that memory, live.
 ## How it was trained
 
 - **Imitation learning:** an expert driver that knows the true road shape and traffic
-  drove 20 tracks. The network learned to copy its steering from images alone.
+  drove 30 tracks across the five settings. The network learned to copy its steering from
+  images alone.
 - **Recovery data:** the car was nudged off line now and then, while the label stayed the
   expert's correct steering, so the network learned to recover from mistakes.
 - **Loss:** Huber loss on steering, weighted towards turns, because most driving is

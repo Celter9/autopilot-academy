@@ -8,14 +8,15 @@ from collections import deque
 
 import numpy as np
 
-from . import ui, world_hd
+from . import ui
 from .driver import LIVE_VERSIONS, VERSIONS, AIDriver, available_versions, load_version, save_version
 from .evaluate import QUICK_CONDITIONS, QuickEvaluation
 from .learner import GRADIENT_PARTS, LEARNING_RATES, LiveLearner
 from .model import count_params
 from .neurons import NeuronGraph
 from .paths import MODELS
-from .world import DT, Car, Track, Traffic, Weather, ai_view, expert_steer, frame_array, render, step
+from .scene import ai_view, render
+from .world import CRASHES, DT, ENV_NAMES, ENVS, Car, Track, Traffic, Weather, expert_steer, step
 
 WIDTH, HEIGHT = 1520, 780
 FPS = 30
@@ -24,7 +25,7 @@ UNSEEN_TRACK = 100
 LX, LW = 16, 840                       # left column: the simulation
 RX, RW = 872, 632                      # right column: the network
 SIM_CARD = (LX, 64, LW, 520)
-VIEW = (LX + 16, 98, 808, 404)         # the driving view, scaled up from the 640 x 320 render
+VIEW = (LX + 20, 98, 800, 400)         # the driving view: exactly what the network sees, before shrinking
 CONTROLS_Y = 514
 STEER_CARD = (LX, 596, LW, 168)
 ARCH_CARD = (RX, 64, RW, 168)
@@ -90,10 +91,7 @@ class App:
         self.eval_job = None
         self.eval_button = ui.TextButton((RX + RW - 144, LEARN_CARD[1] + 145, 128, 22), "Evaluate")
         self.autoplay = False
-        self.enhanced = True    # enhanced graphics in the big view (the network's input never changes)
-        self.view = None
-        self.ahead = False      # the next tick was already simulated (see update)
-        self.frame_tick = -1    # which tick self.frame shows
+        self.env = "city"
 
         self.mode_tabs = ui.Segmented((WIDTH // 2 - 200, 10, 400, 32), MODES, {k: v[0] for k, v in MODES.items()})
         self.version_tabs = ui.Segmented((RX + RW - 308, 10, 308, 32), VERSIONS)
@@ -101,7 +99,8 @@ class App:
         self.rain_switch = ui.Switch((VIEW[0] + 246, CONTROLS_Y + 4), "Rain")
         self.faded_switch = ui.Switch((VIEW[0] + 338, CONTROLS_Y + 4), "Faded lines")
         self.look_switch = ui.Switch((VIEW[0] + 470, CONTROLS_Y + 4), "New look")
-        self.graphics_switch = ui.Switch((SIM_CARD[0] + SIM_CARD[2] - 170, SIM_CARD[1] + 10), "Enhanced graphics")
+        self.env_tabs = ui.Segmented((SIM_CARD[0] + SIM_CARD[2] - 16 - 430, SIM_CARD[1] + 6, 430, 26), list(ENVS),
+                                     ENV_NAMES, 12)
         self.new_track_button = ui.TextButton((VIEW[0] + VIEW[2] - 92, CONTROLS_Y, 92, 28), "New track")
         self.learn_tabs = ui.Segmented((RX + RW - 300, LEARN_CARD[1] + 6, 284, 26), ["train", "eval", "inspect"],
                                        {"train": "Training", "eval": "Evaluation", "inspect": "Inspector"}, 12)
@@ -131,15 +130,13 @@ class App:
 
     def new_track(self, seed):
         self.seed = seed
-        self.track = Track(seed)
+        self.track = Track(seed, self.env)
         self.traffic = Traffic(self.track, seed=seed)
         self.car = Car()
         self.car.respawn(self.traffic)
         self.car.v = 16.0
         self.episode += 1   # never reused, so live learning never joins frames from two drives
         self.frame_no = 0
-        self.ahead = False
-        self.frame_tick = -1
         self.player = 0.0
         self.command = 0.0
         self.reference = 0.0
@@ -220,40 +217,19 @@ class App:
     def handle_crash(self, kind):
         self.crashes += 1
         self.crash_until = time.time() + 0.9
-        self.crash_kind = "hit a car" if kind == "car" else "left the road"
+        self.crash_kind = CRASHES[kind]
         self.car.respawn(self.traffic)
         self.driver.reset()
         self.episode += 1
 
     # ----- simulation --------------------------------------------------------------
     def update(self):
-        """One frame. The network decides on even frames from an image of the current moment.
-
-        With enhanced graphics two pictures are drawn per decision (the network's view and
-        the big view), which made every other frame twice as long and the motion uneven.
-        So on odd frames, after drawing, the next tick is simulated straight away and the
-        network's view of it is drawn; the even frame then only has to think. This is not a
-        delay: the next tick's steering was already fixed, so the network sees exactly the
-        image it would have seen, just drawn half a frame earlier.
-        """
-        if self.ahead:
-            self.ahead = False                 # this tick was simulated at the end of the last frame
-        else:
-            self.advance()
-        t = self.frame_no * DT
-        think = self.frame_no % 2 == 0 and self.driver
-        if not self.enhanced or (think and self.frame_tick != self.frame_no) or getattr(self, "frame", None) is None:
-            self.frame = render(self.track, self.car, self.weather, t=t, traffic=self.traffic)
-            self.frame_tick = self.frame_no
-        self.view = world_hd.render(self.track, self.car, self.weather, t=t, traffic=self.traffic) \
-            if self.enhanced else self.frame
-        if think:
+        """One frame: simulate a tick, draw the view, and (15 times a second) let the
+        network decide from that same picture, shrunk to 160 x 80."""
+        self.advance()
+        self.frame = render(self.track, self.car, self.weather, t=self.frame_no * DT, traffic=self.traffic)
+        if self.frame_no % 2 == 0 and self.driver:
             self.think()
-        elif self.enhanced and self.driver and not self.paused:
-            self.advance()
-            self.ahead = True
-            self.frame = render(self.track, self.car, self.weather, t=t + DT, traffic=self.traffic)
-            self.frame_tick = self.frame_no + 1
         self.frame_no += 1
 
     def advance(self):
@@ -369,11 +345,11 @@ class App:
         ui.card(s, SIM_CARD, "Simulation", MODES[self.mode][0])
         now = time.time()
         if self.status and self.status[1] > now:
-            ui.text(s, self.status[0], (self.graphics_switch.rect.x - 20, cy + 13), 12, self.status[2], anchor="topright")
-        self.graphics_switch.on = self.enhanced
-        self.graphics_switch.draw(s)
+            ui.text(s, self.status[0], (self.env_tabs.rect.x - 14, cy + 13), 12, self.status[2], anchor="topright")
+        self.env_tabs.selected = self.env
+        self.env_tabs.draw(s)
         x, y, w, h = VIEW
-        view = self.view if self.view is not None else self.frame
+        view = self.frame
         s.blit(view if view.get_size() == (w, h) else pg.transform.smoothscale(view, (w, h)), (x, y))
         if self.mode == "teach":
             ui.label_box(s, "You are driving", (x + 12, y + 12))
@@ -409,7 +385,8 @@ class App:
         self.look_switch.draw(s)
         self.new_track_button.draw(s)
         seen = "never seen in training" if self.seed >= 100 else "training track"
-        ui.text(s, f"Track #{self.seed} · {seen} · {MODES[self.mode][1]}", (x, CONTROLS_Y + 42), 12, ui.MUTED)
+        ui.text(s, f"{ENV_NAMES[self.env]} track #{self.seed} · {seen} · {MODES[self.mode][1]}",
+                (x, CONTROLS_Y + 42), 12, ui.MUTED)
 
     def draw_steering(self):
         s = self.screen
@@ -668,11 +645,19 @@ class App:
             self.learner.set_freeze(not self.learner.freeze)
             self.say("Conv 1–3 frozen: only later layers learn" if self.learner.freeze else "All layers learning", ui.GOOD)
 
-    def toggle_graphics(self):
-        self.enhanced = not self.enhanced
-        self.view = world_hd.render(self.track, self.car, self.weather, t=self.frame_no * DT, traffic=self.traffic)             if self.enhanced else self.frame
-        self.say("Enhanced graphics on · the network's input is unchanged" if self.enhanced
-                 else "Original graphics: exactly what the network sees", ui.GOOD)
+    def set_env(self, env):
+        """Drive the same unseen track number in another setting."""
+        if env == self.env:
+            return
+        self.env = env
+        self.new_track(self.seed)
+        self.frame = render(self.track, self.car, self.weather, t=0.0, traffic=self.traffic)
+        if self.driver:
+            self.think()
+        self.say(f"{ENV_NAMES[env]}: the same network, a different world", ui.GOOD)
+
+    def cycle_env(self):
+        self.set_env(ENVS[(ENVS.index(self.env) + 1) % len(ENVS)])
 
     def toggle_replay(self):
         if self.learner:
@@ -687,7 +672,7 @@ class App:
         if event.type == pg.KEYDOWN:
             modes = {pg.K_1: "teach", pg.K_2: "watch", pg.K_3: "break", pg.K_4: "fixit"}
             actions = {pg.K_f: lambda: self.attack("fog"), pg.K_r: lambda: self.attack("rain"),
-                       pg.K_l: lambda: self.attack("faded"), pg.K_g: lambda: self.attack("look"), pg.K_v: self.toggle_graphics, pg.K_q: lambda: self.cycle_version(-1),
+                       pg.K_l: lambda: self.attack("faded"), pg.K_g: lambda: self.attack("look"), pg.K_t: self.cycle_env, pg.K_q: lambda: self.cycle_version(-1),
                        pg.K_e: lambda: self.cycle_version(1), pg.K_LEFTBRACKET: lambda: self.change_lr(-1),
                        pg.K_RIGHTBRACKET: lambda: self.change_lr(1), pg.K_z: self.toggle_freeze,
                        pg.K_x: self.toggle_replay, pg.K_n: lambda: self.new_track(random.randint(1000, 9999))}
@@ -716,8 +701,9 @@ class App:
                 self.attack("faded")
             if self.look_switch.hit(pos):
                 self.attack("look")
-            if self.graphics_switch.hit(pos):
-                self.toggle_graphics()
+            env = self.env_tabs.hit(pos)
+            if env:
+                self.set_env(env)
             if self.new_track_button.hit(pos):
                 self.new_track(random.randint(1000, 9999))
             tab = self.learn_tabs.hit(pos)
@@ -788,7 +774,7 @@ def main():
     parser.add_argument("--rain", action="store_true")
     parser.add_argument("--faded", action="store_true")
     parser.add_argument("--look", action="store_true", help="start in the new look")
-    parser.add_argument("--classic", action="store_true", help="original graphics in the big view")
+    parser.add_argument("--env", choices=list(ENVS), default="city", help="the setting to drive in")
     parser.add_argument("--version")
     parser.add_argument("--select", default="input", help="diagram element to inspect")
     parser.add_argument("--tab", default="train", choices=["train", "eval", "inspect"])
@@ -807,7 +793,7 @@ def main():
     app.selected = args.select
     app.tab = args.tab
     app.autoplay = args.autoplay
-    app.enhanced = not args.classic
+    app.set_env(args.env)
     if args.mouse:
         mouse = tuple(int(v) for v in args.mouse.split(","))
         app.pg.mouse.get_pos = lambda: mouse

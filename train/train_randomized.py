@@ -18,14 +18,10 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from autopilot.driver import DEVICE, load_version, save_version    # noqa: E402
-from autopilot.evaluate import drive                               # noqa: E402
 from autopilot.paths import DATA, MODELS                           # noqa: E402
-from autopilot.world import Weather                                # noqa: E402
-from train_base import TEST_TRACKS, Source, train                  # noqa: E402
+from train_base import CONDITIONS, Source, evaluate, train         # noqa: E402
 
 STEPS = 3000
-CONDITIONS = {"clear": Weather(), "light fog": Weather(fog=1), "heavy fog": Weather(fog=2),
-              "rain": Weather(rain=True), "faded lines": Weather(faded=True), "new look": Weather(look=True)}
 
 
 def main():
@@ -49,16 +45,8 @@ def main():
     report_path = MODELS / "report.json"
     report = json.loads(report_path.read_text())
     report["val_error"]["V6"] = err
-    print("closed-loop test on unseen tracks (2 min each)")
-    jobs = [(name, "new look") for name in ("V2", "V4")] + [("V6", cond) for cond in CONDITIONS]
-    for name, cond in jobs:
-        net, _ = load_version(name)
-        runs = [drive(net, seed, weather=CONDITIONS[cond]) for seed in TEST_TRACKS]
-        result = {"crashes": sum(r["crashes"] for r in runs), "km": round(sum(r["km"] for r in runs), 2),
-                  "mistake": round(float(np.mean([r["mistake"] for r in runs])), 4)}
-        report["drives"][f"{name} {cond}"] = result
-        print(f"  {name:3s} {cond:12s} crashes {result['crashes']:3d} in {result['km']} km   "
-              f"avg steering mistake {result['mistake']:.3f}", flush=True)
+    report["drives"] = {k: v for k, v in report["drives"].items() if not k.startswith("V6 ")}
+    evaluate(report, [("V6", cond) for cond in CONDITIONS])
     report_path.write_text(json.dumps(report, indent=2))
 
 

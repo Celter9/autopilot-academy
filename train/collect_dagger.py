@@ -20,10 +20,10 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from autopilot.driver import AIDriver, load_version                 # noqa: E402
 from autopilot.paths import DATA                                     # noqa: E402
-from autopilot.world import (DT, Car, Track, Traffic, Weather,       # noqa: E402
-                             ai_view, expert_steer, render, step)
+from autopilot.scene import ai_view, render                          # noqa: E402
+from autopilot.world import DT, ENVS, ENV_TRAFFIC, Car, Track, Traffic, Weather, expert_steer, step   # noqa: E402
 
-SEEDS = range(41, 53)            # tracks not used by any other data or test
+SEEDS = range(41, 51)            # 2 tracks per setting, not used by any other data or test
 FRAMES = 1800
 WEATHER_EVERY = 450
 
@@ -34,8 +34,9 @@ def record(job):
     rng = np.random.default_rng(seed)
     model, _ = load_version(version, device=torch.device("cpu"))
     driver = AIDriver(model, torch.device("cpu"))
-    track = Track(seed)
-    traffic = Traffic(track, density=float(rng.uniform(1.3, 2.3)), seed=seed)
+    env = ENVS[seed % len(ENVS)]
+    track = Track(seed, env)
+    traffic = Traffic(track, density=ENV_TRAFFIC[env] * float(rng.uniform(0.75, 1.3)), seed=seed)
     car = Car(s=float(rng.uniform(0, track.length)))
     car.respawn(traffic)
     views, labels, episodes, clear = [], [], [], []

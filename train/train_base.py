@@ -8,6 +8,7 @@
 Then every version drives two tracks it has never seen, and the results go to
 <AUTOPILOT_HOME>/models/report.json.
 """
+import argparse
 import json
 import sys
 import time
@@ -18,17 +19,30 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from autopilot.driver import DEVICE, save_version, load_version    # noqa: E402
-from autopilot.evaluate import drive                               # noqa: E402
+from autopilot.evaluate import test                                # noqa: E402
 from autopilot.model import DriveNet, count_params, to_input       # noqa: E402
 from autopilot.paths import DATA, MODELS                           # noqa: E402
 from autopilot.training import SEQ, WARM, batch, steering_loss, window_starts  # noqa: E402
 from autopilot.world import Weather                                # noqa: E402
 
 BATCH = 32
-BASE_STEPS = 5000
+BASE_STEPS = 6000
 EARLY_STEP = 250
 FOG_STEPS = 2000
-TEST_TRACKS = (100, 103)
+CONDITIONS = {"clear": Weather(), "light fog": Weather(fog=1), "heavy fog": Weather(fog=2),
+              "rain": Weather(rain=True), "faded lines": Weather(faded=True), "new look": Weather(look=True)}
+
+
+def evaluate(report, jobs):
+    """Closed-loop test of (version, condition) pairs: one unseen track in each of the five
+    settings, one minute each. Results go into report["drives"]."""
+    print("closed-loop test: one unseen track per setting, 1 min each")
+    for name, cond in jobs:
+        net, _ = load_version(name)
+        result = test(net, CONDITIONS[cond])
+        report["drives"][f"{name} {cond}"] = result
+        per_env = ", ".join(f"{env} {n}" for env, n in result["by_env"].items())
+        print(f"  {name:3s} {cond:12s} crashes {result['crashes']:3d} in {result['km']} km ({per_env})", flush=True)
 
 
 class Source:
@@ -81,6 +95,10 @@ def train(model, sources, steps, lr, val, on_step=None):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--skip-v2v4-test", action="store_true",
+                        help="only test V0 and V1 (train_dagger.py retrains and tests V2 and V4 next)")
+    args = parser.parse_args()
     torch.manual_seed(0)
     np.random.seed(0)
     data = np.load(DATA / "drive_data.npz")
@@ -114,23 +132,11 @@ def main():
     idx = pick[:, None] + np.arange(SEQ)
     np.savez_compressed(MODELS / "replay.npz", views=data["views"][idx], steer=data["steer"][idx])
 
-    print("closed-loop test on unseen tracks (2 min each)")
-    conditions = {"clear": Weather(), "light fog": Weather(fog=1), "heavy fog": Weather(fog=2),
-                  "rain": Weather(rain=True), "faded lines": Weather(faded=True),
-                  "new look": Weather(look=True)}
     report = {"weights": count_params(model), "val_error": {"V2": base_err, "V4": fog_err}, "drives": {}}
-    for name in ("V0", "V1", "V2", "V4"):
-        net, _ = load_version(name)
-        for cond, weather in conditions.items():
-            if name in ("V0", "V1") and cond != "clear":
-                continue
-            runs = [drive(net, seed, weather=weather) for seed in TEST_TRACKS]
-            result = {"crashes": sum(r["crashes"] for r in runs),
-                      "km": round(sum(r["km"] for r in runs), 2),
-                      "mistake": round(float(np.mean([r["mistake"] for r in runs])), 4)}
-            report["drives"][f"{name} {cond}"] = result
-            print(f"  {name:3s} {cond:12s} crashes {result['crashes']:3d} in {result['km']} km   "
-                  f"avg steering mistake {result['mistake']:.3f}")
+    jobs = [("V0", "clear"), ("V1", "clear")]
+    if not args.skip_v2v4_test:
+        jobs += [(v, c) for v in ("V2", "V4") for c in CONDITIONS]
+    evaluate(report, jobs)
     (MODELS / "report.json").write_text(json.dumps(report, indent=2))
 
 

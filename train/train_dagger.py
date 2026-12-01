@@ -16,10 +16,8 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from autopilot.driver import DEVICE, load_version, save_version    # noqa: E402
-from autopilot.evaluate import drive                               # noqa: E402
 from autopilot.paths import DATA, MODELS                           # noqa: E402
-from train_base import TEST_TRACKS, Source, train                  # noqa: E402
-from train_randomized import CONDITIONS                            # noqa: E402
+from train_base import CONDITIONS, Source, evaluate, train         # noqa: E402
 
 STEPS = 2500
 
@@ -50,16 +48,7 @@ def main():
 
     # Versions built from V2 and V4 are now out of date until rebuilt
     report["drives"] = {k: v for k, v in report["drives"].items() if k.split()[0] not in ("V2", "V3", "V4", "V5", "V6")}
-    print("closed-loop test on unseen tracks (2 min each)")
-    for name in ("V2", "V4"):
-        net, _ = load_version(name)
-        for cond, weather in CONDITIONS.items():
-            runs = [drive(net, seed, weather=weather) for seed in TEST_TRACKS]
-            result = {"crashes": sum(r["crashes"] for r in runs), "km": round(sum(r["km"] for r in runs), 2),
-                      "mistake": round(float(np.mean([r["mistake"] for r in runs])), 4)}
-            report["drives"][f"{name} {cond}"] = result
-            print(f"  {name:3s} {cond:12s} crashes {result['crashes']:3d} in {result['km']} km "
-                  f"({sum(r['off_road'] for r in runs)} off road)", flush=True)
+    evaluate(report, [(v, c) for v in ("V2", "V4") for c in CONDITIONS])
     report_path.write_text(json.dumps(report, indent=2))
 
 
