@@ -70,7 +70,7 @@ sensor health, speed    ---------------------------------------------+
 
 - The **LiDAR** measures geometry (road edges, the highway barrier, cars), so colours
   and lighting do not matter to it. It cannot see paint.
-- The **camera network** has one job, finding the lane: where the car is in it, its
+- The **camera network** has one job, finding the lane: where the car is across the road, its
   angle, and how the road bends at 12, 25 and 45 m, each with an uncertainty. It is
   trained once, with random colours, so it learns lanes rather than looks.
 - The **driving network never sees pixels**. It reads distances and lane measurements,
@@ -140,7 +140,18 @@ the road, hitting a car or crossing the centre line counts as a crash.
 See [learn/02-how-the-driver-works.md](learn/02-how-the-driver-works.md) for a
 plain-language explanation.
 
-## Setup
+## Install (Windows app)
+
+Download **`Autopilot-Academy-Setup.exe`** from the
+[Releases page](https://github.com/Celter9/autopilot-academy/releases) and run it. It
+installs for your user account only (no administrator rights needed), adds a Start-menu
+shortcut (and a Desktop shortcut if you tick it) and an uninstaller. No Python needed.
+
+The app runs its networks on the CPU, so it works on any 64-bit Windows 10 or 11 laptop.
+Its models, and the versions you train in Teach and Fix It, are kept in
+`%LOCALAPPDATA%\Autopilot Academy`.
+
+## Setup (from source)
 
 Uses Python 3.11. The virtual environment, data and saved versions live in
 `C:\Users\Suchit\autopilot`, outside OneDrive. Set `AUTOPILOT_HOME` to use another folder.
@@ -154,12 +165,9 @@ C:\Users\Suchit\autopilot\venv\Scripts\python.exe -m pip install numpy pygame pi
 ## Trained models
 
 The `pretrained` folder holds the trained camera network, versions V0, V1, V2 and V4 of
-the driving network, the replay data used by live learning, and the test results. To run
-the app without training, copy them to the models folder:
-
-```powershell
-New-Item -ItemType Directory -Force $HOME\autopilot\models\fusion; Copy-Item pretrained\* $HOME\autopilot\models\fusion
-```
+the driving network, the replay data used by live learning, and the test results. On its
+first run the app copies them to the models folder (`models\fusion`), so it works without
+any training. It never overwrites models that are already there.
 
 ## Run
 
@@ -214,6 +222,32 @@ the real camera network in the loop, writing `models\fusion\report.json`.
 it meets, labelled with the true lane and the expert's steering. Rebuild V3 and V5 in
 the app (Teach, Fix It).
 
+## Build the Windows app
+
+The app is packaged with PyInstaller from a separate, CPU-only Python environment (the
+CUDA build of PyTorch would make it about ten times bigger and need an NVIDIA GPU):
+
+```bash
+py -3.11 -m venv C:\Users\Suchit\autopilot\buildenv
+C:\Users\Suchit\autopilot\buildenv\Scripts\python.exe -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+C:\Users\Suchit\autopilot\buildenv\Scripts\python.exe -m pip install numpy==2.4.6 pygame==2.6.1 pyinstaller pillow
+```
+
+Build the app (`autopilot\build\dist\Autopilot Academy`, about 400 MB):
+
+```bash
+C:\Users\Suchit\autopilot\buildenv\Scripts\python.exe packaging\build_exe.py
+```
+
+then the installer with [Inno Setup 6](https://jrsoftware.org/isinfo.php)
+(`autopilot\build\installer\Autopilot-Academy-Setup.exe`):
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" packaging\installer.iss
+```
+
+`packaging\make_icon.py` redraws the app icon.
+
 ## Controls
 
 | Key | Action |
@@ -235,4 +269,5 @@ the app (Teach, Fix It).
 - `autopilot/`: the app, world, sensors, networks and live learner
 - `train/`: data recording and offline training
 - `learn/`: plain-language lessons for each concept
+- `packaging/`: building the Windows app and its installer
 - `PROJECT_SPEC.md`: the design

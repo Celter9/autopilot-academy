@@ -5,6 +5,7 @@ import os
 import random
 import time
 from collections import deque
+from pathlib import Path
 
 import numpy as np
 
@@ -14,12 +15,14 @@ from .evaluate import CONDITIONS, QuickEvaluation
 from .learner import LEARNING_RATES, LiveLearner
 from .model import count_params
 from .neurons import NeuronGraph
+from .paths import install_pretrained
 from .scene import ai_view, draw_rays, render
 from .sensors import LANE_NAMES, LANE_SCALE, LIDAR_RANGE, NOTHING, SensorFaults, lane_truth, lidar
 from .world import CRASHES, DT, ENV_NAMES, ENVS, SPEED, Car, Track, Traffic, Weather, expert_steer, step
 
 WIDTH, HEIGHT = 1520, 780
 FPS = 30
+ICON = Path(__file__).resolve().parent / "assets" / "icon.png"
 TEACH_STEER = 0.45             # how far a steering key turns the wheel (Shift: full lock)
 UNSEEN_TRACK = 100
 LX, LW = 16, 840                       # left column: the simulation
@@ -82,10 +85,13 @@ class App:
         self.pg = pygame
         pygame.init()
         pygame.display.set_caption("Autopilot Academy")
+        if ICON.exists():
+            pygame.display.set_icon(pygame.image.load(str(ICON)))
         self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
         self.clock = pygame.time.Clock()
         self.headless = headless
 
+        install_pretrained()   # first run: copy the shipped models where the app can save new ones
         self.versions = available_versions()
         self.camera = load_version("camera")[0] if (FUSION / "camera.pt").exists() else None
         if self.camera is None:

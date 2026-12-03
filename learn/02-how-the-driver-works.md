@@ -78,7 +78,7 @@ is looking.
 
 The output is 5 **lane measurements**:
 
-1. **position**: how far the car is from the centre of its lane
+1. **position**: where the car is across the road, measured from the centre line (your inner lane is at −1.6 m, the outer lane at −4.8 m)
 2. **heading**: the angle between the car and the road
 3. **bend at 12 m, 25 m and 45 m**: how far the road curves away at those distances
 

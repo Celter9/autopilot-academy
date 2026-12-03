@@ -7,6 +7,8 @@
 Saved models live in <AUTOPILOT_HOME>/models/fusion: camera.pt (the camera network,
 trained once) and V0.pt, V1.pt, ... (versions of the driving network).
 """
+import os
+
 import numpy as np
 import torch
 
@@ -26,6 +28,10 @@ LIVE_VERSIONS = {"teach": "V3", "fixit": "V5"}   # where live learning saves its
 FUSION = MODELS / "fusion"
 
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+if DEVICE.type == "cpu" and "OMP_NUM_THREADS" not in os.environ:
+    # The networks are tiny: on a CPU, many threads cost more in coordination than they
+    # save (16 threads: 28 ms per frame, 2 threads: 24 ms)
+    torch.set_num_threads(2)
 
 
 def version_path(name):
