@@ -142,9 +142,10 @@ plain-language explanation.
 
 ## Install (Windows app)
 
-Download **`Autopilot-Academy-Setup.exe`** from the
-[Releases page](https://github.com/Celter9/autopilot-academy/releases) and run it. It
-installs for your user account only (no administrator rights needed), adds a Start-menu
+Run **`Autopilot-Academy-Setup.exe`**: build it yourself (see
+[Build the Windows app](#build-the-windows-app)), or download it from the
+[Releases page](https://github.com/Celter9/autopilot-academy/releases) once a release is
+published. It installs for your user account only (no administrator rights needed), adds a Start-menu
 shortcut (and a Desktop shortcut if you tick it) and an uninstaller. No Python needed.
 
 The app runs its networks on the CPU, so it works on any 64-bit Windows 10 or 11 laptop.
