@@ -6,11 +6,11 @@
   },
   "drives": {
     "V0 clear": {
-      "crashes": 161,
+      "crashes": 160,
       "km": 2.65,
-      "mistake": 0.7609,
+      "mistake": 0.7604,
       "by_env": {
-        "city": 29,
+        "city": 28,
         "night": 38,
         "highway": 24,
         "suburbs": 39,
@@ -18,50 +18,50 @@
       },
       "kinds": {
         "road": 35,
-        "centre": 126,
+        "centre": 125,
         "car": 0
       }
     },
     "V1 clear": {
       "crashes": 9,
-      "km": 3.1,
-      "mistake": 0.2495,
+      "km": 3.05,
+      "mistake": 0.274,
       "by_env": {
-        "city": 1,
-        "night": 2,
+        "city": 2,
+        "night": 1,
         "highway": 1,
-        "suburbs": 4,
-        "countryside": 1
+        "suburbs": 2,
+        "countryside": 3
       },
       "kinds": {
         "road": 0,
-        "centre": 7,
-        "car": 2
+        "centre": 5,
+        "car": 4
       }
     },
     "V2 clear": {
-      "crashes": 1,
-      "km": 3.1,
-      "mistake": 0.2678,
+      "crashes": 3,
+      "km": 3.13,
+      "mistake": 0.2152,
       "by_env": {
-        "city": 0,
-        "night": 1,
+        "city": 2,
+        "night": 0,
         "highway": 0,
-        "suburbs": 0,
+        "suburbs": 1,
         "countryside": 0
       },
       "kinds": {
-        "road": 1,
-        "centre": 0,
-        "car": 0
+        "road": 0,
+        "centre": 1,
+        "car": 2
       }
     },
     "V2 light fog": {
-      "crashes": 0,
-      "km": 2.92,
-      "mistake": 0.2652,
+      "crashes": 2,
+      "km": 3.13,
+      "mistake": 0.1902,
       "by_env": {
-        "city": 0,
+        "city": 2,
         "night": 0,
         "highway": 0,
         "suburbs": 0,
@@ -69,14 +69,14 @@
       },
       "kinds": {
         "road": 0,
-        "centre": 0,
-        "car": 0
+        "centre": 1,
+        "car": 1
       }
     },
     "V2 heavy fog": {
       "crashes": 0,
-      "km": 2.92,
-      "mistake": 0.3099,
+      "km": 2.93,
+      "mistake": 0.3073,
       "by_env": {
         "city": 0,
         "night": 0,
@@ -91,11 +91,28 @@
       }
     },
     "V2 rain": {
-      "crashes": 2,
-      "km": 3.02,
-      "mistake": 0.2604,
+      "crashes": 0,
+      "km": 2.96,
+      "mistake": 0.2998,
       "by_env": {
-        "city": 1,
+        "city": 0,
+        "night": 0,
+        "highway": 0,
+        "suburbs": 0,
+        "countryside": 0
+      },
+      "kinds": {
+        "road": 0,
+        "centre": 0,
+        "car": 0
+      }
+    },
+    "V2 faded lines": {
+      "crashes": 3,
+      "km": 3.09,
+      "mistake": 0.2376,
+      "by_env": {
+        "city": 2,
         "night": 0,
         "highway": 0,
         "suburbs": 0,
@@ -103,57 +120,40 @@
       },
       "kinds": {
         "road": 0,
-        "centre": 0,
-        "car": 2
-      }
-    },
-    "V2 faded lines": {
-      "crashes": 1,
-      "km": 2.96,
-      "mistake": 0.2571,
-      "by_env": {
-        "city": 0,
-        "night": 1,
-        "highway": 0,
-        "suburbs": 0,
-        "countryside": 0
-      },
-      "kinds": {
-        "road": 1,
-        "centre": 0,
-        "car": 0
-      }
-    },
-    "V2 new look": {
-      "crashes": 6,
-      "km": 3.14,
-      "mistake": 0.298,
-      "by_env": {
-        "city": 1,
-        "night": 1,
-        "highway": 1,
-        "suburbs": 2,
-        "countryside": 1
-      },
-      "kinds": {
-        "road": 3,
         "centre": 2,
         "car": 1
       }
     },
-    "V2 LiDAR off": {
-      "crashes": 1,
-      "km": 2.42,
-      "mistake": 0.4284,
+    "V2 new look": {
+      "crashes": 4,
+      "km": 3.05,
+      "mistake": 0.2773,
       "by_env": {
-        "city": 0,
-        "night": 1,
+        "city": 2,
+        "night": 2,
         "highway": 0,
         "suburbs": 0,
         "countryside": 0
       },
       "kinds": {
-        "road": 1,
+        "road": 2,
+        "centre": 1,
+        "car": 1
+      }
+    },
+    "V2 LiDAR off": {
+      "crashes": 0,
+      "km": 2.41,
+      "mistake": 0.4198,
+      "by_env": {
+        "city": 0,
+        "night": 0,
+        "highway": 0,
+        "suburbs": 0,
+        "countryside": 0
+      },
+      "kinds": {
+        "road": 0,
         "centre": 0,
         "car": 0
       }
@@ -178,41 +178,41 @@
     "V4 clear": {
       "crashes": 2,
       "km": 3.14,
-      "mistake": 0.2279,
+      "mistake": 0.2078,
       "by_env": {
         "city": 1,
-        "night": 1,
-        "highway": 0,
-        "suburbs": 0,
-        "countryside": 0
-      },
-      "kinds": {
-        "road": 1,
-        "centre": 0,
-        "car": 1
-      }
-    },
-    "V4 light fog": {
-      "crashes": 3,
-      "km": 3.07,
-      "mistake": 0.2366,
-      "by_env": {
-        "city": 1,
-        "night": 1,
+        "night": 0,
         "highway": 0,
         "suburbs": 1,
         "countryside": 0
       },
       "kinds": {
-        "road": 1,
+        "road": 0,
         "centre": 0,
         "car": 2
       }
     },
+    "V4 light fog": {
+      "crashes": 2,
+      "km": 3.05,
+      "mistake": 0.2144,
+      "by_env": {
+        "city": 2,
+        "night": 0,
+        "highway": 0,
+        "suburbs": 0,
+        "countryside": 0
+      },
+      "kinds": {
+        "road": 0,
+        "centre": 1,
+        "car": 1
+      }
+    },
     "V4 heavy fog": {
       "crashes": 0,
-      "km": 2.93,
-      "mistake": 0.3207,
+      "km": 2.96,
+      "mistake": 0.2691,
       "by_env": {
         "city": 0,
         "night": 0,
@@ -228,8 +228,8 @@
     },
     "V4 rain": {
       "crashes": 1,
-      "km": 3.09,
-      "mistake": 0.232,
+      "km": 3.14,
+      "mistake": 0.1969,
       "by_env": {
         "city": 1,
         "night": 0,
@@ -245,53 +245,53 @@
     },
     "V4 faded lines": {
       "crashes": 1,
-      "km": 3.11,
-      "mistake": 0.2445,
+      "km": 3.04,
+      "mistake": 0.2458,
       "by_env": {
         "city": 0,
-        "night": 1,
+        "night": 0,
         "highway": 0,
         "suburbs": 0,
-        "countryside": 0
+        "countryside": 1
       },
       "kinds": {
-        "road": 1,
-        "centre": 0,
+        "road": 0,
+        "centre": 1,
         "car": 0
       }
     },
     "V4 new look": {
-      "crashes": 5,
-      "km": 3.05,
-      "mistake": 0.3176,
+      "crashes": 2,
+      "km": 2.96,
+      "mistake": 0.2944,
       "by_env": {
         "city": 1,
         "night": 0,
-        "highway": 1,
-        "suburbs": 2,
+        "highway": 0,
+        "suburbs": 0,
         "countryside": 1
       },
       "kinds": {
-        "road": 2,
+        "road": 0,
         "centre": 1,
-        "car": 2
+        "car": 1
       }
     },
     "V4 LiDAR off": {
-      "crashes": 2,
-      "km": 2.84,
-      "mistake": 0.3125,
+      "crashes": 4,
+      "km": 2.66,
+      "mistake": 0.3157,
       "by_env": {
         "city": 0,
-        "night": 1,
-        "highway": 0,
+        "night": 0,
+        "highway": 3,
         "suburbs": 1,
         "countryside": 0
       },
       "kinds": {
         "road": 0,
         "centre": 0,
-        "car": 2
+        "car": 4
       }
     },
     "V4 camera off": {

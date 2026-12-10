@@ -9,6 +9,8 @@ The app uses CPU-only PyTorch: its networks are small enough to run on any lapto
 CPU, and the CUDA build would make the app about ten times bigger and need an NVIDIA GPU.
 The trained models in pretrained/ are bundled; on first run the app copies them to
 %LOCALAPPDATA%\\Autopilot Academy, where it can also save the versions it trains live.
+When the shipped models change, bump pretrained/models_version.txt so that an existing
+install replaces its copies (the user's own live-trained versions are kept).
 """
 import sys
 from pathlib import Path

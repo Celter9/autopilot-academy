@@ -226,19 +226,23 @@ def line_chart(surface, rect, series, lo, hi, zero=None):
         pygame.draw.line(surface, mix(WHITE, INK, 0.2), (x, yy), (x + w, yy))
     pygame.draw.line(surface, BORDER, (x, y + h), (x + w, y + h))
     for values, color, capacity in series:
-        run = []
-        for i, v in enumerate(values):
-            if v == v:
-                vy = y + h - int((np.clip(v, lo, hi) - lo) / (hi - lo) * (h - 2)) - 1
-                run.append((x + int(i * w / max(capacity - 1, 1)), vy))
-            elif len(run) > 1:
-                pygame.draw.aalines(surface, color, False, run)
-                run = []
-            else:
-                run = []
-        if len(run) > 1:
+        v = np.fromiter(values, np.float64, len(values))
+        if len(v) < 2:
+            continue
+        # All points at once (a Python loop per point got slow once 15 s of history filled up)
+        xs = (x + np.arange(len(v)) * w // max(capacity - 1, 1)).astype(int)
+        valid = ~np.isnan(v)
+        ys = (y + h - ((np.clip(np.where(valid, v, lo), lo, hi) - lo) / (hi - lo) * (h - 2)).astype(int) - 1)
+        # Split into runs of valid points: NaN values leave gaps
+        edges = np.flatnonzero(np.diff(np.concatenate([[0], valid.astype(np.int8), [0]])))
+        starts, ends = edges[::2], edges[1::2]
+        for k, (a, b) in enumerate(zip(starts, ends)):
+            if b - a < 2:
+                continue
+            run = np.column_stack([xs[a:b], ys[a:b]]).tolist()
             pygame.draw.aalines(surface, color, False, run)
-            pygame.draw.lines(surface, color, False, run, 2)
+            if k == len(starts) - 1 and b == len(v):
+                pygame.draw.lines(surface, color, False, run, 2)
 
 
 def legend(surface, items, pos):

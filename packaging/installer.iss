@@ -9,7 +9,7 @@
 ; train in it, in %LOCALAPPDATA%\Autopilot Academy; uninstalling leaves those alone.
 
 #define AppName "Autopilot Academy"
-#define AppVersion "1.0"
+#define AppVersion "1.1"
 #define BuildDir GetEnv("USERPROFILE") + "\autopilot\build"
 
 [Setup]

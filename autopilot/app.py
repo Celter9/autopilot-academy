@@ -952,7 +952,11 @@ class App:
                 next_show += 1 / FPS
                 wait = next_show - time.perf_counter()
                 if wait > 0:
+                    if self.learner:
+                        self.learner.idle.set()     # live learning trains while the app waits
                     time.sleep(wait)
+                    if self.learner:
+                        self.learner.idle.clear()
                 elif wait < -1 / FPS:
                     next_show = time.perf_counter()     # fell behind: start a fresh schedule
             self.pg.display.flip()

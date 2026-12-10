@@ -5,6 +5,11 @@ The driving network reads sensor measurements (32 LiDAR distances, 5 lane measur
 from the camera network, sensor health and speed), so live learning stores those, not
 images, and each training step is tiny. Every few steps the new weights are published,
 and the app swaps them into the car, so you can watch the driving change as it learns.
+
+Training steps run while the app is idle, waiting for its next frame (the app sets
+`idle`). Running at any moment made the two threads take turns at Python's interpreter
+lock, and the driving view slowed down by about 4 ms a frame. If the app never waits
+(a slow computer), a step still runs every IDLE_WAIT seconds, so learning never stops.
 """
 import threading
 import time
@@ -21,6 +26,7 @@ CAPACITY = 20000
 NEW_PER_BATCH = 16
 OLD_PER_BATCH = 16
 PUBLISH_EVERY = 10
+IDLE_WAIT = 0.1          # seconds to wait for an idle moment before training anyway
 LEARNING_RATES = (1e-4, 3e-4, 1e-3, 3e-3, 1e-2)
 GRADIENT_PARTS = ("ray_conv", "ray_attn", "fuse", "gru", "steer")
 FROZEN_PARTS = ("ray_conv", "ray_attn")       # transfer learning: keep how it reads the LiDAR
@@ -33,6 +39,7 @@ class LiveLearner:
         to = lambda a: torch.as_tensor(np.asarray(a, np.float32), device=device)   # noqa: E731
         self.old = {k: to(replay[k]) for k in ("rays", "lanes", "speed", "steer")}   # (clips, SEQ, ...)
         self.lock = threading.Lock()          # guards the sample buffer and published weights
+        self.idle = threading.Event()         # set by the app while it waits for its next frame
         self.train_lock = threading.Lock()    # guards the model while a training step runs
         self.thread = None
         self.running = False
@@ -131,6 +138,7 @@ class LiveLearner:
     def _run(self):
         steps = 0
         while self.running:
+            self.idle.wait(IDLE_WAIT)
             with self.lock:
                 count = self.count
                 new = self._new_batch(count) if count >= SEQ * 4 else None
@@ -157,4 +165,4 @@ class LiveLearner:
                 with self.lock:
                     self.published = state
                     self.updates += 1
-            time.sleep(0.02)   # leave time for the app to run smoothly
+            time.sleep(0.005)

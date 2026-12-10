@@ -10,7 +10,12 @@ of every batch is the trained driver's own driving with the camera network's rea
 estimates, so the driving network learns when the camera is wrong and the LiDAR should
 win. Then every version drives unseen tracks with the real camera network in the loop.
 Results go to <AUTOPILOT_HOME>/models/fusion/report.json.
+
+    python train/train_driver.py               # train V0, V1, V2, V4, then test them
+    python train/train_driver.py --test-only   # only test the saved versions (e.g. after
+                                               # the camera network was fine-tuned)
 """
+import argparse
 import json
 import sys
 import time
@@ -154,7 +159,28 @@ def test_job(job):
     return test(load_version(name, cpu)[0], load_version("camera", cpu)[0], cond, device=cpu)
 
 
+def run_tests(report):
+    """Closed-loop tests of V0, V1 (clear) and V2, V4 (every condition), several at once."""
+    print("closed-loop test with the real camera network: one unseen track per setting, 45 s each")
+    jobs = [("V0", "clear"), ("V1", "clear")] + [(v, c) for v in ("V2", "V4") for c in CONDITIONS]
+    with Pool() as pool:
+        for (name, cond), result in zip(jobs, pool.imap(test_job, jobs)):
+            report["drives"][f"{name} {cond}"] = result
+            print(f"  {name:3s} {cond:12s} crashes {result['crashes']:3d} in {result['km']} km "
+                  f"({result['kinds']}; by setting {result['by_env']})", flush=True)
+    (FUSION / "report.json").write_text(json.dumps(report, indent=2))
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--test-only", action="store_true", help="only test the saved versions")
+    args = parser.parse_args()
+    if args.test_only:
+        path = FUSION / "report.json"
+        report = json.loads(path.read_text()) if path.exists() else {"drives": {}}
+        report["drives"] = {k: v for k, v in report["drives"].items() if k.split()[0] not in ("V0", "V1", "V2", "V4")}
+        run_tests(report)
+        return
     torch.manual_seed(0)
     np.random.seed(0)
     d = np.load(DATA / "sensors.npz")
@@ -199,14 +225,7 @@ def main():
                         speed=d["speed"][idx], steer=d["steer"][idx])
 
     report = {"weights": count_params(model), "val_error": {"V2": err_v2, "V4": err_v4}, "drives": {}}
-    print("closed-loop test with the real camera network: one unseen track per setting, 45 s each")
-    jobs = [("V0", "clear"), ("V1", "clear")] + [(v, c) for v in ("V2", "V4") for c in CONDITIONS]
-    with Pool() as pool:
-        for (name, cond), result in zip(jobs, pool.imap(test_job, jobs)):
-            report["drives"][f"{name} {cond}"] = result
-            print(f"  {name:3s} {cond:12s} crashes {result['crashes']:3d} in {result['km']} km "
-                  f"({result['kinds']}; by setting {result['by_env']})", flush=True)
-    (FUSION / "report.json").write_text(json.dumps(report, indent=2))
+    run_tests(report)
 
 
 if __name__ == "__main__":

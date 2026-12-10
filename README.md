@@ -84,15 +84,15 @@ better.
 
 | Version | Clear | Light fog | Heavy fog | Rain | Faded lines | New look | LiDAR off | Camera off |
 |---|---|---|---|---|---|---|---|---|
-| V0 Untrained | 60.8 | – | – | – | – | – | – | – |
-| V1 Early training | 2.9 | – | – | – | – | – | – | – |
-| V2 Base model | 0.3 | 0.0 | 0.0 | 0.7 | 0.3 | 1.9 | 0.4 | 31.6 |
-| V4 Robust | 0.6 | 1.0 | 0.0 | 0.3 | 0.3 | 1.6 | 0.7 | 6.9 |
+| V0 Untrained | 60.4 | – | – | – | – | – | – | – |
+| V1 Early training | 3.0 | – | – | – | – | – | – | – |
+| V2 Base model | 1.0 | 0.6 | 0.0 | 0.0 | 1.0 | 1.3 | 0.0 | 31.6 |
+| V4 Robust | 0.6 | 0.7 | 0.0 | 0.3 | 0.3 | 0.7 | 1.5 | 6.9 |
 
 - **Fog, rain and faded lines barely matter:** the LiDAR still sees the kerbs when the
   camera struggles, and the camera still sees the lane when fog shortens the LiDAR.
-- **The new look** (colours no network trained on) is the hardest weather condition, but
-  far from a failure, thanks to the camera network's domain randomization.
+- **The new look** (colours no network trained on) and faded lines are the hardest weather
+  conditions, but far from a failure, thanks to the camera network's domain randomization.
 - **Losing the camera breaks V2** (31.6 crashes per km); **V4, trained with sensor
   failures, drives on its LiDAR** (6.9). Losing the LiDAR costs little for both, because
   the camera alone can keep the lane.
@@ -100,6 +100,10 @@ better.
   driver's own driving, V2 crashed 7.9 times per km on a clear day. When the car drifted,
   the camera saw views it never trained on and its heading error doubled. Testing with
   perfect lane measurements showed the driving network itself was fine.
+- **Changing the road's look only needs the camera network fine-tuned:** when the road
+  was redrawn at its true width (v1.1), only the camera network was retrained (2,500
+  steps on new images, then DAgger again). The driving networks read lane measurements,
+  not pixels, so they were reused unchanged.
 
 ## Design
 
